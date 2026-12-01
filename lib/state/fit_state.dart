@@ -335,7 +335,7 @@ class FitState extends FitCore
     highRefresh = data['hz'] as bool? ?? false;
     if (highRefresh) DeviceKind.setHighRefresh(true);
     showMiniBody = data['miniBody'] as bool? ?? true;
-    askCheckIn = data['checkIn'] as bool? ?? true;
+    askCheckIn = data['checkIn'] as bool? ?? false;
     muscleTune = data['mTune'] as bool? ?? true;
     voiceCoach = data['voice'] as bool? ?? false;
     nfcTag = data['nfc'] as bool? ?? false;
@@ -616,7 +616,7 @@ class FitState extends FitCore
         if (fineOn) 'fine': true,
         if (highRefresh) 'hz': true,
         if (!showMiniBody) 'miniBody': false,
-        if (!askCheckIn) 'checkIn': false,
+        'checkIn': askCheckIn,
         if (!muscleTune) 'mTune': false,
         if (voiceCoach) 'voice': true,
         if (nfcTag) 'nfc': true,
