@@ -28,6 +28,7 @@ import '../widgets/ui_kit.dart';
 import 'progress_screen.dart';
 import 'routines_screen.dart';
 import 'start_sheet.dart';
+import 'workout_preview_sheet.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -552,6 +553,14 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ],
                   ]),
+                  if (isRoutine && rest == null) ...[
+                    const SizedBox(height: 6),
+                    Center(
+                      child: ViewWorkoutButton(onTap: () async {
+                        if (await showWorkoutPreview(context, routine)) fit.startRoutine(routine);
+                      }),
+                    ),
+                  ],
                 ],
               ),
             ),

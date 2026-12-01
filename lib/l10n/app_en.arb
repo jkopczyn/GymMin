@@ -3073,5 +3073,6 @@
   "nutritionCopyFoodHint": "Meals, foods, calories and macros",
   "nutritionCopyAll": "The whole day",
   "nutritionCopyAllHint": "Also your workout, weight and health data",
-  "basedOnGymMane": "Based on GymMane by InlitX"
+  "basedOnGymMane": "Based on GymMane by InlitX",
+  "viewWorkout": "View workout"
 }

@@ -21,6 +21,7 @@ import '../widgets/svg_icon.dart';
 import '../widgets/ui_kit.dart';
 import 'circuit_screen.dart';
 import 'plan_import_sheet.dart';
+import 'workout_preview_sheet.dart';
 
 class RoutinesScreen extends StatelessWidget {
   const RoutinesScreen({super.key});
@@ -1380,6 +1381,11 @@ void showRoutineMenu(BuildContext context, Routine r) {
               OptionItem(titleCase(t.startWorkout), icon: PhosphorIconsRegular.play, onTap: () {
                 Navigator.pop(sheet);
                 fit.startRoutine(r);
+              }),
+            if (r.exerciseIds.isNotEmpty)
+              OptionItem(t.viewWorkout, icon: PhosphorIconsRegular.eye, onTap: () async {
+                Navigator.pop(sheet);
+                if (await showWorkoutPreview(context, r)) fit.startRoutine(r);
               }),
             if (GymMin.sharing)
               OptionItem(t.shareRoutine, icon: PhosphorIconsRegular.shareNetwork, onTap: () {

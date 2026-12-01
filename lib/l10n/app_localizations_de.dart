@@ -8885,4 +8885,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get basedOnGymMane => 'Based on GymMane by InlitX';
+
+  @override
+  String get viewWorkout => 'View workout';
 }
