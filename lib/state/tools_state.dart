@@ -196,6 +196,22 @@ mixin ToolsState on FitCore {
     return _round1(displayBar + parts.fold<double>(0, (a, p) => a + p.weight * p.count) * 2);
   }
 
+  double? platesUpTo(double displayTarget, double displayBar) =>
+      plateStockKg == null ? null : loadableTotal(displayTarget, displayBar);
+
+  double? platesAbove(double displayWeight, double displayBar) {
+    final stock = plateStockDisplay;
+    if (stock == null) return null;
+    if (displayWeight < displayBar - 0.01) return displayBar;
+    final step = stock.keys.reduce(math.min) * 2;
+    final top = displayBar + stock.entries.fold<double>(0, (a, e) => a + e.key * e.value) * 2;
+    for (var x = displayWeight + step; x <= top + 0.01; x += step) {
+      final v = loadableTotal(x, displayBar);
+      if (v > displayWeight + 0.01) return v;
+    }
+    return null;
+  }
+
   bool hasOwnBar(String id) => exerciseBar.containsKey(id);
 
   double barFor(String id, {String equipment = 'Barbell'}) {
@@ -230,6 +246,15 @@ mixin ToolsState on FitCore {
     const spec = [(40, 10), (60, 5), (80, 3), (90, 1)];
     final step = isLb ? 5.0 : 2.5;
     final target = toDisplayWeight(warmupTarget);
+    if (plateStockKg != null) {
+      final out = <({String pct, int reps, double weight})>[];
+      for (final s in spec) {
+        final w = loadableTotal(target * s.$1 / 100, defaultBar);
+        if (w > target + 0.01 || out.any((o) => (o.weight - w).abs() < 0.01)) continue;
+        out.add((pct: '${s.$1}%', reps: s.$2, weight: w));
+      }
+      return out;
+    }
     return spec
         .map((s) => (
               pct: '${s.$1}%',

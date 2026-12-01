@@ -1,0 +1,209 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gymmane/models/workout.dart';
+import 'package:gymmane/services/local_store.dart';
+import 'package:gymmane/state/fit_state.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'switches.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  switchesOffInEachTest();
+
+  late String place;
+  late String bench;
+
+  double lb(double v) => fit.fromDisplayWeight(v);
+  double shown(double kg) => double.parse(fit.weightValue(kg));
+
+  void homePlates({bool small = true}) {
+    place = fit.addPlace('Home', equipment: {'Barbell', 'Dumbbell'});
+    fit.setActivePlace(place);
+    fit.setPlaceBar(place, lb(45));
+    for (final p in <double>[45, 25, 10, 5, if (small) 2.5]) {
+      fit.setPlatePairs(place, lb(p), 1);
+    }
+  }
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.instance.init();
+    fit.resetAllData();
+    fit.onboarded = true;
+    fit.setUnits('lb');
+    bench = fit.matchExerciseByName('Barbell Bench Press')!.id;
+  });
+
+  tearDown(() {
+    if (fit.session != null) fit.saveAndExit();
+  });
+
+  List<double> warmupsFor(String id, double workingLb) {
+    fit.sessionPicks
+      ..clear()
+      ..add(id);
+    fit.startSession();
+    final sets = fit.session!.exercises.single.sets;
+    sets.removeWhere((s) => s.kind == SetKind.warmup);
+    for (final s in sets) {
+      s.weight = lb(workingLb);
+    }
+    fit.addWarmupSets(0);
+    final out = [for (final s in fit.session!.exercises.single.sets) if (s.kind == SetKind.warmup) shown(s.weight)];
+    fit.saveAndExit();
+    return out;
+  }
+
+  group('warm-ups on a barbell', () {
+    test('a 60 lb working weight warms up with the empty bar only', () {
+      homePlates();
+      expect(warmupsFor(bench, 60), [45]);
+    });
+
+    test('a 135 lb working weight gives loadable ramps', () {
+      homePlates();
+      expect(warmupsFor(bench, 135), [50, 80, 105]);
+    });
+
+    test('removing the 2.5 lb pair changes the ramps to what can be loaded', () {
+      homePlates(small: false);
+      expect(warmupsFor(bench, 135), [45, 75, 105]);
+    });
+
+    test('working weights from 45 to 100 lb never go under the bar and never repeat', () {
+      homePlates();
+      for (var w = 45.0; w <= 100; w += 5) {
+        final warm = warmupsFor(bench, w);
+        expect(warm, isNotEmpty, reason: '$w');
+        expect(warm.toSet().length, warm.length, reason: '$w: $warm');
+        for (final v in warm) {
+          expect(v, greaterThanOrEqualTo(45), reason: '$w: $warm');
+          expect(v, lessThanOrEqualTo(w), reason: '$w: $warm');
+          expect(fit.loadableTotal(v, 45), v, reason: '$w: $warm');
+        }
+      }
+      expect(warmupsFor(bench, 100), [45, 60, 80]);
+    });
+
+    test('automatic warm-ups at session start use the same weights', () {
+      homePlates();
+      fit.sessions.add(LoggedSession(DateTime.now().subtract(const Duration(days: 2)), 600,
+          [LoggedExercise(bench, 'Bench', 'chest', [for (var i = 0; i < 5; i++) LoggedSet(5, lb(135))])]));
+      fit.toggleAutoWarmup(bench);
+      fit.sessionPicks
+        ..clear()
+        ..add(bench);
+      fit.startSession();
+      final warm = [for (final s in fit.session!.exercises.single.sets) if (s.kind == SetKind.warmup) shown(s.weight)];
+      expect(warm, [50, 80, 105]);
+    });
+
+    test('the planned warm-up weight is loadable', () {
+      homePlates();
+      fit.sessions.add(LoggedSession(DateTime.now().subtract(const Duration(days: 2)), 600,
+          [LoggedExercise(bench, 'Bench', 'chest', [LoggedSet(5, lb(75))])]));
+      final r = fit.createRoutine('A');
+      fit.toggleRoutineExercise(r, bench);
+      fit.setPlannedSets(r, bench, [const PlannedSet(kind: SetKind.warmup), const PlannedSet()]);
+      fit.startRoutine(fit.routines.single);
+      final warm = fit.session!.exercises.single.sets.firstWhere((s) => s.kind == SetKind.warmup);
+      expect(shown(warm.weight), 45);
+    });
+
+    test('without plate information warm-ups round as before', () {
+      expect(warmupsFor(bench, 60), [25, 35, 50]);
+    });
+  });
+
+  group('other equipment is unchanged', () {
+    test('dumbbells keep rounding to the plate step', () {
+      homePlates();
+      final db = fit.allExercises.firstWhere((e) => e.equipment == 'Dumbbell' && !fit.isAssisted(e.id)).id;
+      expect(warmupsFor(db, 60), [25, 35, 50]);
+    });
+
+    test('a machine with a weight stack keeps snapping to the stack', () {
+      homePlates();
+      final m = fit.allExercises.firstWhere((e) => e.equipment == 'Machine' && !fit.isAssisted(e.id)).id;
+      fit.setWeightStack(m, [lb(10), lb(20), lb(30), lb(40), lb(50), lb(60)]);
+      expect(warmupsFor(m, 60), [20, 40, 50]);
+    });
+  });
+
+  group('the Warm-up Sets tool', () {
+    test('uses the place bar and plates', () {
+      homePlates();
+      fit.warmupTarget = lb(135);
+      expect(fit.warmupSets.map((s) => s.weight), [50, 80, 105, 120]);
+      fit.warmupTarget = lb(60);
+      expect(fit.warmupSets.map((s) => s.weight), [45, 50]);
+      expect(fit.warmupSets.map((s) => s.pct), ['40%', '90%']);
+    });
+
+    test('rounds as before without plate information', () {
+      fit.warmupTarget = lb(60);
+      expect(fit.warmupSets.map((s) => s.weight), [25, 35, 50, 55]);
+    });
+  });
+
+  group('opening and progression weights', () {
+    test('a barbell exercise with no history opens on the bar', () {
+      homePlates();
+      fit.sessionPicks
+        ..clear()
+        ..add(bench);
+      fit.startSession();
+      for (final s in fit.session!.exercises.single.sets) {
+        expect(shown(s.weight), 45);
+      }
+    });
+
+    test('without plate information the opening weight is as before', () {
+      fit.sessionPicks
+        ..clear()
+        ..add(bench);
+      fit.startSession();
+      expect(fit.session!.exercises.single.sets.first.weight, 20);
+    });
+
+    void logged(int days, double w, int reps, [int first = 5]) => fit.sessions.add(LoggedSession(
+        DateTime.now().subtract(Duration(days: days)), 600,
+        [LoggedExercise(bench, 'Bench', 'chest', [LoggedSet(first, lb(w)), for (var i = 0; i < 4; i++) LoggedSet(reps, lb(w))])]));
+
+    test('a step up lands on a loadable weight', () {
+      homePlates(small: false);
+      fit.progressStep[bench] = lb(5);
+      logged(2, 65, 5);
+      expect(shown(fit.nextTarget(bench)!.weightKg), 75);
+    });
+
+    test('a step up that is already loadable is unchanged', () {
+      homePlates();
+      fit.progressStep[bench] = lb(5);
+      logged(2, 65, 5);
+      expect(shown(fit.nextTarget(bench)!.weightKg), 70);
+    });
+
+    test('a deload lands on a loadable weight and not under the bar', () {
+      homePlates(small: false);
+      fit.progressStep[bench] = lb(5);
+      for (final d in [9, 6, 3]) {
+        logged(d, 95, 3);
+      }
+      final next = fit.nextTarget(bench)!;
+      expect(next.deload, isTrue);
+      expect(shown(next.weightKg), 75);
+    });
+
+    test('a deload from the empty bar stays on the bar', () {
+      homePlates();
+      fit.progressStep[bench] = lb(5);
+      for (final d in [9, 6, 3]) {
+        logged(d, 45, 3);
+      }
+      final next = fit.nextTarget(bench)!;
+      expect(next.deload, isTrue);
+      expect(shown(next.weightKg), 45);
+    });
+  });
+}
