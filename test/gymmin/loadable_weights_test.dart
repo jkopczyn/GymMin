@@ -206,4 +206,85 @@ void main() {
       expect(shown(next.weightKg), 45);
     });
   });
+
+  group('loadable totals with exchanged plates', () {
+    void stock(double bar, Map<double, int> pairs) {
+      place = fit.addPlace('Home', equipment: {'Barbell'});
+      fit.setActivePlace(place);
+      fit.setPlaceBar(place, lb(bar));
+      pairs.forEach((p, n) => fit.setPlatePairs(place, lb(p), n));
+    }
+
+    test('the next weight above swaps plates when it has to', () {
+      stock(45, {35: 1, 25: 2});
+      expect(fit.platesAbove(115, 45), 145);
+      expect(fit.platesAbove(145, 45), 165);
+      expect(fit.platesAbove(165, 45), 215);
+      expect(fit.platesAbove(215, 45), isNull);
+    });
+
+    test('the heaviest weight at or under a target swaps plates when it has to', () {
+      stock(45, {35: 1, 25: 2});
+      expect(fit.loadableTotal(150, 45), 145);
+      expect(fit.platesPerSide(145, 45).map((p) => (p.weight, p.count)), [(25.0, 2)]);
+      expect(fit.loadableTotal(144.9, 45), 115);
+    });
+
+    test('lb values that went through kg still compare equal', () {
+      stock(45, {45: 1, 25: 1, 10: 1, 5: 1, 2.5: 1});
+      expect(fit.loadableTotal(fit.toDisplayWeight(lb(80)), 45), 80);
+      expect(fit.loadableTotal(fit.toDisplayWeight(lb(80)) - 0.001, 45), 80);
+      expect(fit.platesAbove(fit.toDisplayWeight(lb(80)), 45), 95);
+      expect(fit.platesAbove(fit.toDisplayWeight(lb(80)) + 0.001, 45), 95);
+      expect(fit.platesAbove(fit.toDisplayWeight(lb(47.5)), 45), 50);
+    });
+
+    void logged(int days, double w, List<int> reps) => fit.sessions.add(LoggedSession(
+        DateTime.now().subtract(Duration(days: days)), 600,
+        [LoggedExercise(bench, 'Bench', 'chest', [for (final r in reps) LoggedSet(r, lb(w))])]));
+
+    test('progression from the heaviest loadable total stays there', () {
+      stock(45, {35: 1, 25: 2});
+      fit.progressStep[bench] = lb(5);
+      logged(2, 215, [5, 5, 5]);
+      expect(shown(fit.nextTarget(bench)!.weightKg), 215);
+    });
+
+    test('progression swaps plates to reach the next total', () {
+      stock(45, {35: 1, 25: 2});
+      fit.progressStep[bench] = lb(5);
+      logged(2, 115, [5, 5, 5]);
+      expect(shown(fit.nextTarget(bench)!.weightKg), 145);
+    });
+
+    test('a deload lands under the current weight whenever a lighter load exists', () {
+      stock(45, {35: 1, 25: 2});
+      fit.progressStep[bench] = lb(5);
+      for (final w in <List<double>>[[145, 115], [165, 145], [115, 95], [95, 45]]) {
+        fit.sessions.clear();
+        for (final d in [9, 6, 3]) {
+          logged(d, w[0], [5, 3, 3]);
+        }
+        final next = fit.nextTarget(bench)!;
+        expect(next.deload, isTrue);
+        expect(shown(next.weightKg), w[1], reason: '${w[0]}');
+      }
+    });
+
+    test('the owner\'s squat climbs 45 to 100 lb in 5 lb steps', () {
+      stock(45, {45: 1, 25: 1, 10: 2, 5: 1, 2.5: 1});
+      final squat = fit.matchExerciseByName('Barbell Squat')?.id ??
+          fit.allExercises.firstWhere((e) => e.equipment == 'Barbell' && e.primary == 'quads').id;
+      fit.progressStep[squat] = lb(5);
+      final seen = <double>[];
+      var w = 45.0;
+      for (var day = 30; w < 100; day--) {
+        fit.sessions.add(LoggedSession(DateTime.now().subtract(Duration(days: day)), 600,
+            [LoggedExercise(squat, 'Squat', 'quads', [for (var i = 0; i < 5; i++) LoggedSet(5, lb(w))])]));
+        w = shown(fit.nextTarget(squat)!.weightKg);
+        seen.add(w);
+      }
+      expect(seen, [for (var v = 50.0; v <= 100; v += 5) v]);
+    });
+  });
 }

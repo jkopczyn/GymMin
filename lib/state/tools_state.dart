@@ -179,6 +179,15 @@ mixin ToolsState on FitCore {
         ? _plateSteps
         : (stock.keys.toList()..sort((a, b) => b.compareTo(a)));
     double perSide = math.max(0, (displayTarget - displayBar) / 2);
+    if (stock != null) {
+      final sums = _perSideSums(stock);
+      final aim = (perSide * 1000).round() + 5;
+      var best = 0;
+      for (final k in sums.keys) {
+        if (k <= aim && k > best) best = k;
+      }
+      return sums[best]!;
+    }
     final out = <({double weight, int count})>[];
     for (final p in steps) {
       var count = (perSide / p + 1e-6).floor();
@@ -189,6 +198,27 @@ mixin ToolsState on FitCore {
       }
     }
     return out;
+  }
+
+  Map<int, List<({double weight, int count})>> _perSideSums(Map<double, int> stock) {
+    final sizes = stock.keys.toList()..sort((a, b) => b.compareTo(a));
+    var sums = <int, List<({double weight, int count})>>{0: const []};
+    for (final p in sizes) {
+      final unit = (p * 1000).round();
+      final next = {...sums};
+      for (final e in sums.entries) {
+        for (var n = 1; n <= (stock[p] ?? 0); n++) {
+          final key = e.key + unit * n;
+          final plates = [...e.value, (weight: p, count: n)];
+          final had = next[key];
+          if (had == null || plates.fold<int>(0, (a, x) => a + x.count) < had.fold<int>(0, (a, x) => a + x.count)) {
+            next[key] = plates;
+          }
+        }
+      }
+      sums = next;
+    }
+    return sums;
   }
 
   double loadableTotal(double displayTarget, double displayBar) {
@@ -202,14 +232,12 @@ mixin ToolsState on FitCore {
   double? platesAbove(double displayWeight, double displayBar) {
     final stock = plateStockDisplay;
     if (stock == null) return null;
-    if (displayWeight < displayBar - 0.01) return displayBar;
-    final step = stock.keys.reduce(math.min) * 2;
-    final top = displayBar + stock.entries.fold<double>(0, (a, e) => a + e.key * e.value) * 2;
-    for (var x = displayWeight + step; x <= top + 0.01; x += step) {
-      final v = loadableTotal(x, displayBar);
-      if (v > displayWeight + 0.01) return v;
+    final above = ((displayWeight - displayBar) / 2 * 1000).round() + 5;
+    int? best;
+    for (final k in _perSideSums(stock).keys) {
+      if (k > above && (best == null || k < best)) best = k;
     }
-    return null;
+    return best == null ? null : _round1(displayBar + best / 1000 * 2);
   }
 
   bool hasOwnBar(String id) => exerciseBar.containsKey(id);
