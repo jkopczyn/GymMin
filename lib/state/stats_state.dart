@@ -241,15 +241,16 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
     pushRoute('history');
   }
 
-  bool get historyAtLatest {
+  DateTime get _historyLast {
     final now = DateTime.now();
-    return !historyMonth.isBefore(DateTime(now.year, now.month));
+    return DateTime(now.year, now.month + (rotating ? 1 : 0));
   }
+
+  bool get historyAtLatest => !historyMonth.isBefore(_historyLast);
 
   void shiftHistoryMonth(int delta) {
     final next = DateTime(historyMonth.year, historyMonth.month + delta);
-    final now = DateTime.now();
-    if (next.isAfter(DateTime(now.year, now.month))) return;
+    if (next.isAfter(_historyLast)) return;
     historyMonth = next;
     notifyListeners();
   }

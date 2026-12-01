@@ -135,3 +135,5 @@ jumpSet
 jumpSetHint
 jumpSetLink
 basedOnGymMane
+rotationNextOn
+rotationNextToday

@@ -5685,6 +5685,16 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String rotationNextOn(String name, String day) {
+    return 'Next: $name on $day';
+  }
+
+  @override
+  String rotationNextToday(String name) {
+    return 'Next: $name today';
+  }
+
+  @override
   String get trainAnyway => 'M’entraîner quand même';
 
   @override

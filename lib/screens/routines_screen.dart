@@ -538,6 +538,7 @@ class RoutinesScreen extends StatelessWidget {
     final list = fit.rotationSteps;
     final step = fit.rotationStep;
     final routines = fit.rotationRoutines;
+    final next = fit.rotationNextSession;
     return SoftCard(
       radius: 22,
       borderColor: Colors.transparent,
@@ -579,6 +580,17 @@ class RoutinesScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Text(t.rotationProgress(step, list.length),
                   style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textTertiary)),
+            ),
+          ],
+          if (next != null) ...[
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(
+                  DateUtils.isSameDay(next.day, DateTime.now())
+                      ? t.rotationNextToday(fit.routineTitle(next.routine))
+                      : t.rotationNextOn(fit.routineTitle(next.routine), t.weekday(next.day.weekday)),
+                  style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textSecondary)),
             ),
           ],
           const SizedBox(height: 8),
