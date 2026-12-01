@@ -10,7 +10,7 @@ const _hevyNames = {
   'Deadlift (Barbell)': 'Barbell Deadlift',
   'Lat Pulldown (Cable)': 'Cable Pulldown',
   'Seated Row (Cable)': 'Cable Seated Row',
-  'Overhead Press (Barbell)': 'Barbell Standing Wide Military Press',
+  'Overhead Press (Barbell)': 'Barbell Overhead Press',
   'Shoulder Press (Dumbbell)': 'Dumbbell Standing Overhead Press',
   'Lateral Raise (Dumbbell)': 'Dumbbell Lateral Raise',
   'Bicep Curl (Dumbbell)': 'Dumbbell Biceps Curl',
@@ -105,6 +105,14 @@ void main() {
         'Dumbbell Standing Overhead Press');
     expect(matchExercise('Shoulder Press (Dumbbell)', kExercises)?.name,
         'Dumbbell Standing Overhead Press');
+  });
+
+  test('a plain overhead press means the barbell press', () {
+    for (final n in ['Overhead Press', 'OHP', 'overhead press', 'Barbell Standing Wide Military Press']) {
+      expect(matchExercise(n, kExercises)?.name, 'Barbell Overhead Press', reason: n);
+    }
+    expect(matchExercise('Dumbbell Overhead Press', kExercises)?.name, 'Dumbbell Standing Overhead Press');
+    expect(matchExercise('Kettlebell Overhead Press', kExercises)?.name, 'Kettlebell Overhead Press');
   });
 
   test('an empty search keeps the whole catalog', () {

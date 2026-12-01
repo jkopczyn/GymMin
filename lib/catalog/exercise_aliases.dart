@@ -35,7 +35,7 @@ const Map<String, List<String>> kExerciseAliases = {
   'Barbell Shrug': ['Shrug (Barbell)', 'Barbell Incline Shoulder Raise', 'Smith Incline Shoulder Raises', 'Shrug (Machine)', 'Lever Shrug', 'Smith Back Shrug'],
   'Barbell Single Leg Split Squat': ['Bulgarian Split Squat (Barbell)'],
   'Barbell Standing Calf Raise': ['Standing Calf Raise (Barbell)', 'Barbell Floor Calf Raise', 'Cable Standing Calf Raise', 'Barbell Standing Leg Calf Raise', 'Standing Calf Raise (Dumbbell)', 'Dumbbell Standing Calf Raise', 'Smith Standing Leg Calf Raise'],
-  'Barbell Standing Wide Military Press': ['Overhead Press (Barbell)', 'Shoulder Press (Barbell)', 'Military Press (Barbell)', 'Standing Military Press', 'Barbell Seated Bradford Rocky Press'],
+  'Barbell Overhead Press': ['Overhead Press', 'Barbell Standing Wide Military Press', 'Overhead Press (Barbell)', 'Shoulder Press (Barbell)', 'Military Press (Barbell)', 'Standing Military Press', 'Barbell Seated Bradford Rocky Press'],
   'Barbell Sumo Deadlift': ['Sumo Deadlift (Barbell)'],
   'Barbell Wrist Curl': ['Wrist Curl (Barbell)', 'Dumbbell Finger Curls', 'Smith Seated Wrist Curl', 'Barbell Palms Up Wrist Curl Over a Bench', 'Wrist Rollerer', 'Cable Wrist Curl', 'Dumbbell Lying Supination', 'Dumbbell Lying Supination on Floor'],
   'Basic Toe Touch': ['Arms Apart Circular Toe Touch'],

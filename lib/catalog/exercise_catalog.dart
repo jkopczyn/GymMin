@@ -145,17 +145,18 @@ const List<Exercise> kExercises = [
   ),
   Exercise(
     id: 'Kyd9Rz5',
-    name: 'Barbell Standing Wide Military Press',
+    name: 'Barbell Overhead Press',
     primary: 'shoulders',
     secondary: ['triceps', 'back'],
     equipment: 'Barbell',
     difficulty: 'Intermediate',
     art: 'overhead-press',
     steps: [
-      'Stand with your feet shoulder-width apart and hold the barbell with an overhand grip, slightly wider than shoulder-width.',
-      'Lift the barbell to shoulder height, keeping your elbows slightly in front of the bar.',
-      'Press the barbell overhead, extending your arms fully.',
-      'Lower the barbell back to shoulder height and repeat for the desired number of repetitions.',
+      'Set the bar in a rack at upper-chest height. Grip it just outside your shoulders with your thumbs wrapped, the bar low in your palms and your wrists nearly straight.',
+      'Unrack it so it rests on your front shoulders. Stand with your heels about hip-width apart and your toes turned out slightly. Lock your knees and hips, lift your chest and keep your forearms vertical, with your elbows just in front of the bar.',
+      'Take a big breath and hold it. Press the bar straight up close to your face, moving your head back slightly to let it pass. Do not bend your knees or lean back from your lower back.',
+      'Once the bar clears your forehead, bring your head and torso forward under it. Lock your elbows with the bar over your shoulders and mid-foot.',
+      'Lower the bar under control to your shoulders, breathe out, reset and repeat.',
     ],
   ),
   Exercise(
