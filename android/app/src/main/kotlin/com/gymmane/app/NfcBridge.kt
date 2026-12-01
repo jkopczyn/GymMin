@@ -26,12 +26,19 @@ object NfcBridge {
     @Volatile private var writing = false
     private val main = Handler(Looper.getMainLooper())
 
+    private fun adapter(context: Context): NfcAdapter? =
+        if (context.checkSelfPermission(android.Manifest.permission.NFC) == PackageManager.PERMISSION_GRANTED) {
+            NfcAdapter.getDefaultAdapter(context)
+        } else {
+            null
+        }
+
     fun attach(activity: Activity, ch: MethodChannel) {
         channel = ch
         ch.setMethodCallHandler { call, result ->
             when (call.method) {
                 "state" -> {
-                    val adapter = NfcAdapter.getDefaultAdapter(activity)
+                    val adapter = adapter(activity)
                     result.success(mapOf("available" to (adapter != null), "enabled" to (adapter?.isEnabled == true)))
                 }
                 "listen" -> {
@@ -63,7 +70,7 @@ object NfcBridge {
     }
 
     fun pause(activity: Activity) {
-        runCatching { NfcAdapter.getDefaultAdapter(activity)?.disableReaderMode(activity) }
+        runCatching { adapter(activity)?.disableReaderMode(activity) }
     }
 
     fun isToday(intent: Intent?): Boolean {
@@ -86,7 +93,7 @@ object NfcBridge {
     }
 
     private fun startWrite(activity: Activity): Boolean {
-        val adapter = NfcAdapter.getDefaultAdapter(activity) ?: return false
+        val adapter = adapter(activity) ?: return false
         if (!adapter.isEnabled) return false
         writing = true
         enableReader(activity)
@@ -99,7 +106,7 @@ object NfcBridge {
     }
 
     private fun enableReader(activity: Activity) {
-        val adapter = NfcAdapter.getDefaultAdapter(activity) ?: return
+        val adapter = adapter(activity) ?: return
         val flags = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or
             NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V
         runCatching { adapter.enableReaderMode(activity, { tag -> onTag(activity, tag) }, flags, null) }
