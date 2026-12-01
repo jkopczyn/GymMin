@@ -840,7 +840,7 @@ const Map<String, List<String>> kExerciseStepsEs = {
   ],
   'Kyd9Rz5': [
     'Coloca la barra en un soporte a la altura de la parte alta del pecho. Agárrala justo por fuera de los hombros con los pulgares rodeándola, la barra baja en las palmas y las muñecas casi rectas.',
-    'Sácala del soporte y apóyala en la parte delantera de los hombros. Ponte de pie con los talones a la anchura de las caderas y las puntas algo hacia fuera. Bloquea rodillas y caderas, sube el pecho y mantén los antebrazos verticales.',
+    'Sácala del soporte y apóyala en la parte delantera de los hombros. Ponte de pie con los talones a la anchura de las caderas y las puntas algo hacia fuera. Bloquea rodillas y caderas, sube el pecho y mantén los antebrazos verticales, con los codos justo por delante de la barra.',
     'Coge mucho aire y aguántalo. Empuja la barra recta hacia arriba cerca de la cara, echando la cabeza un poco hacia atrás para dejarla pasar. No dobles las rodillas ni te inclines hacia atrás desde la zona lumbar.',
     'Cuando la barra pase la frente, lleva la cabeza y el torso hacia delante hasta quedar debajo. Bloquea los codos con la barra sobre los hombros y el centro del pie.',
     'Baja la barra con control hasta los hombros, suelta el aire, recolócate y repite.',
