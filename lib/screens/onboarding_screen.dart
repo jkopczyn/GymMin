@@ -9,6 +9,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../catalog/body_art.dart';
 import '../catalog/exercise_catalog.dart';
+import '../gymmin.dart';
 import '../app/desktop.dart';
 import '../l10n/l10n.dart';
 import '../services/device_kind.dart';
@@ -38,7 +39,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _at = ValueNotifier<int>(0);
 
   int get _index => _at.value;
-  int get _last => _slow ? 7 : 6;
+  int get _last => (_slow ? 7 : 6) - _noPhoto;
+  int get _noPhoto => GymMin.photos ? 0 : 1;
   final Map<String, Set<String>> _places = {};
   final _frames = <FrameTiming>[];
   bool _slow = false;
@@ -210,7 +212,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 for (final page in [
                   _welcome(gc),
                   _nameStep(gc),
-                  _photoStep(gc),
+                  if (GymMin.photos) _photoStep(gc),
                   _unitsStep(gc),
                   _bodyStep(gc),
                   _goalStep(gc),
@@ -298,7 +300,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final next = PrimaryButton(
       label: _index == _last
           ? t.welcomeStart
-          : _index == 2 && fit.profile.photo.isEmpty
+          : GymMin.photos && _index == 2 && fit.profile.photo.isEmpty
               ? t.onbPhotoLater
               : t.next,
       onTap: () => _index == _last ? _finish() : _go(_index + 1),
@@ -694,7 +696,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final p = fit.profile;
     return _step(
       gc,
-      step: 4,
+      step: 4 - _noPhoto,
       title: t.onbBodyTitle,
       why: t.onbBodyWhy,
       hero: (h) {
@@ -785,7 +787,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final goal = fit.profile.weeklyGoal;
     return _step(
       gc,
-      step: 5,
+      step: 5 - _noPhoto,
       title: t.onbGoalTitle,
       why: t.onbGoalWhy,
       hero: (h) => SizedBox(
@@ -861,7 +863,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _unitsStep(GymColors gc) {
     return _step(
       gc,
-      step: 3,
+      step: 3 - _noPhoto,
       title: t.onbUnitsTitle,
       why: t.onbUnitsWhy,
       hero: (h) {
@@ -951,7 +953,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _speedStep(GymColors gc) {
     return _step(
       gc,
-      step: 7,
+      step: 7 - _noPhoto,
       title: t.onbSpeedTitle,
       why: t.onbSpeedWhy,
       child: SpeedPanel(footer: t.onbSpeedLater, rows: [
@@ -964,7 +966,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _placeStep(GymColors gc) {
     return _step(
       gc,
-      step: 6,
+      step: 6 - _noPhoto,
       title: t.onbPlaceTitle,
       why: t.onbPlaceWhy,
       hero: (h) {
