@@ -5652,6 +5652,16 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String rotationNextOn(String name, String day) {
+    return 'Next: $name on $day';
+  }
+
+  @override
+  String rotationNextToday(String name) {
+    return 'Next: $name today';
+  }
+
+  @override
   String get trainAnyway => 'Yine de antrenman yap';
 
   @override
@@ -8829,4 +8839,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get basedOnGymMane => 'Based on GymMane by InlitX';
+
+  @override
+  String get viewWorkout => 'View workout';
 }

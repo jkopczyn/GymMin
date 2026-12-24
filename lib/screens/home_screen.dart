@@ -28,6 +28,7 @@ import '../widgets/ui_kit.dart';
 import 'progress_screen.dart';
 import 'routines_screen.dart';
 import 'start_sheet.dart';
+import 'workout_preview_sheet.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -552,6 +553,14 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ],
                   ]),
+                  if (isRoutine && rest == null) ...[
+                    const SizedBox(height: 6),
+                    Center(
+                      child: ViewWorkoutButton(onTap: () async {
+                        if (await showWorkoutPreview(context, routine)) fit.startRoutine(routine);
+                      }),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -580,6 +589,9 @@ class HomeScreen extends StatelessWidget {
     final date = fit.dateForWeekday(i);
     final off = fit.dayOffOn(date);
     final session = fit.isSessionDay(i);
+    final projected = fit.rotating && i >= fit.todayIndex && !session
+        ? fit.rotationProjection(date, date).single.routine
+        : null;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -617,7 +629,11 @@ class HomeScreen extends StatelessWidget {
                       ? Icon(dayOffIcon(off), size: 15, color: gc.textSecondary)
                       : fit.restOn(date)
                           ? Icon(PhosphorIconsFill.bed, size: 14, color: gc.sage)
-                          : null,
+                          : projected != null
+                              ? Center(
+                                  child: Text(fit.rotationLetter(projected),
+                                      style: AppTheme.f(12, weight: FontWeight.w800, color: gc.textSecondary)))
+                              : null,
             ),
           ],
         ),

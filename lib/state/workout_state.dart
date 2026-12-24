@@ -205,9 +205,14 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
 
   void startRoutine(Routine r, {DateTime? on}) {
     if (_backToParked()) return;
+    final s = previewRoutine(r, on: on);
+    if (s != null) _enterSession(s);
+  }
+
+  WorkoutSession? previewRoutine(Routine r, {DateTime? on}) {
     final slots = routineSlots(r);
-    if (slots.isEmpty) return;
-    _beginSession([for (final s in slots) s.ex],
+    if (slots.isEmpty) return null;
+    return _newSession([for (final s in slots) s.ex],
         slots: [for (final s in slots) s.slot],
         plan: {for (final s in slots) s.slot: routineSets(r, s.slot)},
         planned: {for (final s in slots) if (hasPlan(r, s.slot)) s.slot: plannedSets(r, s.slot)},
@@ -249,7 +254,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       ];
     }
     final first = base.isEmpty ? SessionSet(10, 0, false) : base.first;
-    final warmWeight = fromDisplayWeight(_roundTo(toDisplayWeight(first.weight * 0.5), plateStep));
+    final warmWeight = _plateBar(id) == null
+        ? fromDisplayWeight(_roundTo(toDisplayWeight(first.weight * 0.5), plateStep))
+        : _onPlates(id, first.weight * 0.5);
     final out = <SessionSet>[];
     var w = 0;
     final hold = nextHoldSeconds(id, nth);
@@ -355,9 +362,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       base = _modeOpeners(mode, last, id, nth);
     } else if (last.isNotEmpty) {
       final plan = hasProgress(id) ? _nextPlan(id, nth) : null;
-      base = plan?.sets ?? last.map((l) => SessionSet(l.reps, l.weight, false)).toList();
+      base = plan?.sets ?? last.map((l) => SessionSet(l.reps, _reusedLoad(id, l.weight), false)).toList();
     } else {
-      final w = isRepsOnly(id) ? 0.0 : 20.0;
+      final w = isRepsOnly(id) ? 0.0 : _onPlates(id, 20.0);
       base = [for (var i = 0; i < kDefaultRoutineSets; i++) SessionSet(10, w, false)];
     }
     if (count == null || count == base.length || _drivesSets(id)) return base;
@@ -420,10 +427,27 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     final shown = toDisplayWeight(from);
     var next = (shown * (100 - progressRule(id).deloadPct) / 100 / grid).round() * grid;
     if (next >= shown) next = shown - grid;
+    final bar = _plateBar(id);
+    if (bar != null) {
+      final v = loadUpToKg(fromDisplayWeight(next), bar)!;
+      return v < from - ToolsState._loadTol ? v : loadUpToKg(from - 2 * ToolsState._loadTol, bar)!;
+    }
     return _round3(fromDisplayWeight(math.max(0.0, next)));
   }
 
   ({List<SessionSet> sets, double weightKg, int reps, NextMove move})? _nextPlan(String id, [int nth = 0]) {
+    final plan = _nextPlanRaw(id, nth);
+    if (plan == null || _plateBar(id) == null) return plan;
+    for (final st in plan.sets) {
+      st.weight = _reusedLoad(id, st.weight);
+    }
+    return (sets: plan.sets, weightKg: _reusedLoad(id, plan.weightKg), reps: plan.reps, move: plan.move);
+  }
+
+  /// A working weight taken from history, resolved to what the place can load.
+  double _reusedLoad(String id, double kg) => kg <= 0 || isRepsOnly(id) ? kg : _onPlates(id, kg);
+
+  ({List<SessionSet> sets, double weightKg, int reps, NextMove move})? _nextPlanRaw(String id, [int nth = 0]) {
     if (modeOf(id).isNotEmpty) return null;
     final rule = progressRule(id);
     if (rule.kind == ProgressKind.manual) return null;
@@ -451,8 +475,11 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         }
         return v;
       }
-      return assisted ? math.max(0.0, w - step * times) : w + step * times;
+      return assisted ? math.max(0.0, w - step * times) : _platesUp(id, w, w + step * times, step);
     }
+
+    // The plates cannot reach a heavier load within two steps.
+    bool stuck(int times) => _plateBar(id) != null && heavier(load, times) <= load + ToolsState._loadTol;
     final volume = rule.kind == ProgressKind.volume;
 
     List<SessionSet> shaped(int Function(LoggedSet l) repsOf, double Function(double w) weightOf, [int? count]) => [
@@ -474,6 +501,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         if (top && volume && last.length < rule.maxSets) {
           return (sets: shaped((_) => rule.low, (w) => w, last.length + 1), weightKg: load, reps: rule.low, move: NextMove.addSet);
         }
+        if (top && stuck(1)) {
+          return (sets: shaped((l) => l.reps, (w) => w), weightKg: load, reps: last.first.reps, move: NextMove.hold);
+        }
         if (top) {
           return (
             sets: shaped((_) => rule.low, heavier, volume ? rule.sets : null),
@@ -488,6 +518,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       case ProgressKind.amrap:
         final open = last.last.reps;
         final hit = last.take(last.length - 1).every((l) => l.reps >= reps) && open >= reps;
+        if (hit && stuck(open >= reps * 2 ? 2 : 1)) {
+          return (sets: shaped((_) => reps, (w) => w), weightKg: load, reps: reps, move: NextMove.hold);
+        }
         if (hit) {
           final times = open >= reps * 2 ? 2 : 1;
           return (
@@ -503,7 +536,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       case ProgressKind.linear:
         final hit = last.every((l) => l.reps >= reps);
         if (!hit && needsDeload(id)) return deload(reps);
-        if (hit) return (sets: shaped((l) => l.reps, heavier), weightKg: heavier(load), reps: reps, move: NextMove.up);
+        if (hit && !stuck(1)) {
+          return (sets: shaped((l) => l.reps, heavier), weightKg: heavier(load), reps: reps, move: NextMove.up);
+        }
         return (sets: shaped((l) => l.reps, (w) => w), weightKg: load, reps: reps, move: NextMove.hold);
     }
   }
@@ -556,13 +591,23 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       Set<String> chained = const {},
       Set<String> jumped = const {},
       String? routineId,
+      DateTime? on}) =>
+      _enterSession(_newSession(exs,
+          slots: slots, plan: plan, planned: planned, chained: chained, jumped: jumped, routineId: routineId, on: on));
+
+  WorkoutSession _newSession(List<Exercise> exs,
+      {List<String>? slots,
+      Map<String, int>? plan,
+      Map<String, List<PlannedSet>> planned = const {},
+      Set<String> chained = const {},
+      Set<String> jumped = const {},
+      String? routineId,
       DateTime? on}) {
     final s = WorkoutSession()..routineId = routineId;
     if (on != null) {
       s.loggedAt = DateTime(on.year, on.month, on.day, 12);
       s.manual = true;
     }
-    logDay = null;
     final seen = <String, int>{};
     s.exercises = [];
     for (final (i, ex) in exs.indexed) {
@@ -580,6 +625,11 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       ));
     }
     if (deloadWeek && !s.manual) _lighten(s);
+    return s;
+  }
+
+  void _enterSession(WorkoutSession s) {
+    logDay = null;
     _restTimer?.cancel();
     _elapsedBefore = 0;
     sessionPaused = false;
@@ -604,7 +654,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       if (modeOf(e.id).isNotEmpty || isRepsOnly(e.id)) continue;
       for (final st in e.sets) {
         if (st.kind == SetKind.warmup || st.weight <= 0) continue;
-        st.weight = fromDisplayWeight(_roundTo(toDisplayWeight(st.weight * 0.9), plateStep));
+        st.weight = _plateBar(e.id) == null
+            ? fromDisplayWeight(_roundTo(toDisplayWeight(st.weight * 0.9), plateStep))
+            : _onPlates(e.id, st.weight * 0.9);
       }
     }
   }
@@ -1724,12 +1776,46 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
 
   static const _warmupSpec = [(0.4, 10), (0.6, 5), (0.8, 3)];
 
+  /// The bar in kg when [id] is loaded with the place's plates, else null.
+  double? _plateBar(String id) {
+    if (plateStockKg == null || stackFor(id) != null || isAssisted(id)) return null;
+    final equipment = exerciseById(id)?.equipment ?? '';
+    if (equipment != 'Barbell' && !hasOwnBar(id)) return null;
+    return barKgFor(id, equipment: equipment);
+  }
+
+  double _onPlates(String id, double kg) {
+    final bar = _plateBar(id);
+    return bar == null ? kg : loadUpToKg(kg, bar)!;
+  }
+
+  /// The load to step up to from [from] towards [to]: the heaviest loadable
+  /// total up to [to], else the next one above [from] if it is at most two
+  /// [step]s up, else no change.
+  double _platesUp(String id, double from, double to, double step) {
+    final bar = _plateBar(id);
+    if (bar == null) return to;
+    final down = loadUpToKg(to, bar)!;
+    if (down > from + ToolsState._loadTol) return down;
+    final above = loadAboveKg(from, bar);
+    return above != null && above <= from + 2 * step + ToolsState._loadTol ? above : down;
+  }
+
   List<SessionSet> _warmupFor(List<SessionSet> sets, [String? id]) {
     if (sets.isEmpty) return const [];
     final target = sets.map((st) => st.weight).reduce(math.max);
     if (target <= 0) {
       final reps = sets.map((st) => st.reps).reduce(math.max);
       return reps < 2 ? const [] : [SessionSet((reps / 2).ceil(), 0, false, kind: SetKind.warmup)];
+    }
+    if (id != null && _plateBar(id) != null) {
+      final out = <SessionSet>[];
+      for (final spec in _warmupSpec) {
+        final w = _onPlates(id, target * spec.$1);
+        if (w > target + 0.01 || out.any((st) => (st.weight - w).abs() < 0.01)) continue;
+        out.add(SessionSet(spec.$2, w, false, kind: SetKind.warmup));
+      }
+      return out;
     }
     return [
       for (final spec in _warmupSpec)

@@ -5431,6 +5431,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String rotationNextOn(String name, String day) {
+    return 'Next: $name on $day';
+  }
+
+  @override
+  String rotationNextToday(String name) {
+    return 'Next: $name today';
+  }
+
+  @override
   String get trainAnyway => '照样训练';
 
   @override
@@ -8492,6 +8502,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get basedOnGymMane => 'Based on GymMane by InlitX';
+
+  @override
+  String get viewWorkout => 'View workout';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).

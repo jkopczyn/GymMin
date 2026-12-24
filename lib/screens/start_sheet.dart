@@ -9,6 +9,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass.dart';
 import '../widgets/ui_kit.dart';
+import 'workout_preview_sheet.dart';
 
 void showStartSheet(BuildContext context, {DateTime? day}) {
   showAppSheet<void>(
@@ -125,6 +126,8 @@ class StartSheet extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary)),
+                const SizedBox(height: 2),
+                ViewWorkoutButton(onTap: () => _view(context, r)),
               ],
             ),
           ),
@@ -164,7 +167,8 @@ class StartSheet extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 10),
+          ViewWorkoutButton(compact: true, color: gc.textTertiary, onTap: () => _view(context, r)),
+          const SizedBox(width: 6),
           Icon(PhosphorIconsFill.play, size: 14, color: gc.textSecondary),
         ]),
       ),
@@ -186,6 +190,12 @@ class StartSheet extends StatelessWidget {
         ]),
       ),
     );
+  }
+
+  Future<void> _view(BuildContext context, Routine r) async {
+    if (await showWorkoutPreview(context, r, on: day) && context.mounted) {
+      _go(context, () => fit.startRoutine(r, on: day));
+    }
   }
 
   void _go(BuildContext context, VoidCallback action) {

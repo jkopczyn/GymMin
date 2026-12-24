@@ -21,6 +21,7 @@ import '../widgets/svg_icon.dart';
 import '../widgets/ui_kit.dart';
 import 'circuit_screen.dart';
 import 'plan_import_sheet.dart';
+import 'workout_preview_sheet.dart';
 
 class RoutinesScreen extends StatelessWidget {
   const RoutinesScreen({super.key});
@@ -538,6 +539,7 @@ class RoutinesScreen extends StatelessWidget {
     final list = fit.rotationSteps;
     final step = fit.rotationStep;
     final routines = fit.rotationRoutines;
+    final next = fit.rotationNextSession;
     return SoftCard(
       radius: 22,
       borderColor: Colors.transparent,
@@ -579,6 +581,17 @@ class RoutinesScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Text(t.rotationProgress(step, list.length),
                   style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textTertiary)),
+            ),
+          ],
+          if (next != null) ...[
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(
+                  DateUtils.isSameDay(next.day, DateTime.now())
+                      ? t.rotationNextToday(fit.routineTitle(next.routine))
+                      : t.rotationNextOn(fit.routineTitle(next.routine), t.weekday(next.day.weekday)),
+                  style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textSecondary)),
             ),
           ],
           const SizedBox(height: 8),
@@ -1359,6 +1372,7 @@ void showRoutineMenu(BuildContext context, Routine r) {
   final gc = context.gc;
   showAppSheet<void>(
     context: context,
+    isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (sheet) => Container(
       padding: sheetPad(sheet),
@@ -1380,6 +1394,11 @@ void showRoutineMenu(BuildContext context, Routine r) {
               OptionItem(titleCase(t.startWorkout), icon: PhosphorIconsRegular.play, onTap: () {
                 Navigator.pop(sheet);
                 fit.startRoutine(r);
+              }),
+            if (r.exerciseIds.isNotEmpty)
+              OptionItem(t.viewWorkout, icon: PhosphorIconsRegular.eye, onTap: () async {
+                Navigator.pop(sheet);
+                if (await showWorkoutPreview(context, r)) fit.startRoutine(r);
               }),
             if (GymMin.sharing)
               OptionItem(t.shareRoutine, icon: PhosphorIconsRegular.shareNetwork, onTap: () {

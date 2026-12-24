@@ -350,6 +350,21 @@ mixin RoutinesState on FitCore, LibraryState {
     ];
   }
 
+  String rotationLetter(Routine r) {
+    final i = rotationRoutines.indexWhere((x) => x.id == r.id);
+    return i < 0 ? '' : String.fromCharCode(65 + i % 26);
+  }
+
+  ({Routine routine, DateTime day})? get rotationNextSession {
+    if (!rotating) return null;
+    final today = _dayKey(DateTime.now());
+    final start = _rotationStart(today);
+    for (final d in rotationProjection(start, shiftDays(start, rotationSteps.length), today: today)) {
+      if (d.routine case final r?) return (routine: r, day: d.day);
+    }
+    return null;
+  }
+
   @override
   bool hasPlanOn(DateTime day) => routinesOn(day).isNotEmpty;
 
