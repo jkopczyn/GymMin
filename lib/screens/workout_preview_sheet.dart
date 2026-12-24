@@ -123,7 +123,7 @@ class WorkoutPreviewSheet extends StatelessWidget {
         if (st.weight > 0) weight(st.weight),
       ].join(' · ');
     }
-    final reps = st.goal ?? '${st.reps}';
+    final reps = st.goal ?? (st.repsR != null ? t.sidesReps(st.reps, st.repsR!) : '${st.reps}');
     if (fit.isRepsOnly(id) || st.weight <= 0) return '$reps ${t.repsCol.toLowerCase()}';
     return ltr('$reps × ${weight(st.weight)}');
   }

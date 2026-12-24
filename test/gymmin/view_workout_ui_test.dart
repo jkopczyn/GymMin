@@ -180,4 +180,20 @@ void main() {
     expect(fit.sessionParked, isFalse);
     await exitSession(tester);
   });
+
+  testWidgets('the preview shows both sides for an each-side exercise', (tester) async {
+    final id = fit.createRoutine('Bench');
+    final sided = idOf('Barbell Bench Press');
+    fit.toggleRoutineExercise(id, sided);
+    fit.toggleEachSide(sided);
+    expect(fit.isSidedReps(sided), isTrue);
+    final st = fit.previewRoutine(fit.routineById(id)!)!.exercises.single.sets.last;
+    expect(st.repsR, isNotNull);
+    await pumpApp(tester);
+    showRoutineMenu(tester.element(find.byType(Scaffold).first), fit.routineById(id)!);
+    await tester.pumpAndSettle();
+    await tester.tap(viewButton());
+    await tester.pumpAndSettle();
+    expect(inPreview(find.textContaining(t.sidesReps(st.reps, st.repsR!))), findsWidgets);
+  });
 }
