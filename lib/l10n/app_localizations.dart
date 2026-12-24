@@ -10058,6 +10058,18 @@ abstract class AppLocalizations {
   /// **'Next: {name}'**
   String rotationRestUpNext(String name);
 
+  /// No description provided for @rotationNextOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: {name} on {day}'**
+  String rotationNextOn(String name, String day);
+
+  /// No description provided for @rotationNextToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: {name} today'**
+  String rotationNextToday(String name);
+
   /// No description provided for @trainAnyway.
   ///
   /// In en, this message translates to:

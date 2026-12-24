@@ -189,6 +189,12 @@ class _MonthCard extends StatelessWidget {
     final first = DateTime(month.year, month.month);
     final days = DateTime(month.year, month.month + 1, 0).day;
     final lead = (first.weekday - fit.weekStartDay + 7) % 7;
+    final from = DateUtils.dateOnly(today).isAfter(first) ? DateUtils.dateOnly(today) : first;
+    final projected = {
+      if (fit.rotating)
+        for (final p in fit.rotationProjection(from, DateTime(month.year, month.month, days)))
+          if (p.routine != null) p.day.day: fit.rotationLetter(p.routine!),
+    };
     return Column(children: [
       Row(children: [
         for (var i = 0; i < 7; i++)
@@ -209,6 +215,7 @@ class _MonthCard extends StatelessWidget {
               final on = trained.contains(n);
               final isToday = DateUtils.isSameDay(day, today);
               final future = day.isAfter(today);
+              final letter = on ? null : projected[n];
               return Semantics(
                 button: on,
                 label: t.fullDate(day),
@@ -227,14 +234,22 @@ class _MonthCard extends StatelessWidget {
                           shape: BoxShape.circle,
                           border: isToday && !on ? Border.all(color: gc.ember, width: 1.4) : null,
                         ),
-                        child: Text('$n',
-                            style: AppTheme.f(13,
-                                weight: on || isToday ? FontWeight.w800 : FontWeight.w500,
-                                color: on
-                                    ? gc.onEmber
-                                    : future
-                                        ? gc.textTertiary.withValues(alpha: 0.5)
-                                        : gc.textSecondary)),
+                        child: () {
+                          final number = Text('$n',
+                              style: AppTheme.f(13,
+                                  weight: on || isToday ? FontWeight.w800 : FontWeight.w500,
+                                  color: on
+                                      ? gc.onEmber
+                                      : future
+                                          ? gc.textTertiary.withValues(alpha: 0.5)
+                                          : gc.textSecondary));
+                          if (letter == null) return number;
+                          return Column(mainAxisSize: MainAxisSize.min, children: [
+                            number,
+                            Text(letter,
+                                style: AppTheme.f(8.5, weight: FontWeight.w800, color: gc.textTertiary, height: 1)),
+                          ]);
+                        }(),
                       ),
                     ),
                   ),

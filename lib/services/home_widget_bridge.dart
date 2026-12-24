@@ -196,10 +196,7 @@ class HomeWidgetBridge {
       final now = DateTime.now();
       if (everyone) _allPainted = today;
       await HomeWidget.saveWidgetData<String>('today_stamp', _stamp(now));
-      final plan = [
-        for (var d = 1; d <= 7; d++) fit.routineOn(now.add(Duration(days: d - now.weekday))) != null ? '1' : '0',
-      ];
-      await HomeWidget.saveWidgetData<String>('today_week', plan.join());
+      await HomeWidget.saveWidgetData<String>('today_week', plannedWeek(now));
       await HomeWidget.saveWidgetData<String>('week_start', _stamp(fit.weekStartDate));
       await HomeWidget.saveWidgetData<String>('week_first', '${fit.weekStartDay}');
       await HomeWidget.saveWidgetData<String>('week_done', [for (final d in week) d ? '1' : '0'].join());
@@ -229,6 +226,19 @@ class HomeWidgetBridge {
     } catch (e) {
       debugPrint('HomeWidgetBridge.update falló: $e');
     }
+  }
+
+  static String plannedWeek(DateTime now) {
+    if (!fit.rotating) {
+      return [
+        for (var d = 1; d <= 7; d++) fit.routineOn(now.add(Duration(days: d - now.weekday))) != null ? '1' : '0',
+      ].join();
+    }
+    final marks = List.filled(7, '0');
+    for (final d in fit.rotationProjection(now, DateTime(now.year, now.month, now.day + 6))) {
+      if (d.routine != null) marks[d.day.weekday - 1] = '1';
+    }
+    return marks.join();
   }
 
   static String _stamp(DateTime d) =>
