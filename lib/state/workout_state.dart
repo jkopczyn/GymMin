@@ -392,6 +392,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     final count = routineSets(r, slot);
     if (count <= 0) return none;
     final plan = [for (var i = 0; i < count; i++) (i < given.length ? given[i] : null) ?? work.first.reps];
+    if (plan.any((r) => r <= 0)) return none;
     final did = work.length >= count;
     var met = did;
     for (var i = 0; i < work.length && met; i++) {
@@ -482,18 +483,22 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     final last = (logged?.sets ?? const <LoggedSet>[]).where((l) => l.counts).toList();
     if (last.isEmpty) return null;
     final reps = last.first.reps;
-    if (reps <= 0) return null;
     // Whether every set planned for that session was done (with its planned
     // reps); null for free workouts and sessions saved before plans were kept.
+    // With a plan a zero-rep set is a miss, not a reason to skip.
     final check = _planCheck(logged!, nth);
     final met = check.met;
     final did = check.did != false;
+    if (reps <= 0 && met == null) return null;
+    final planned = check.plan;
+    int keep(LoggedSet l) =>
+        l.reps > 0 || planned == null ? l.reps : planned[math.min(l.planIdx ?? 0, planned.length - 1)];
     if (isRepsOnly(id)) {
-      final hit = did && last.every((l) => l.reps >= reps);
+      final hit = did && reps > 0 && last.every((l) => l.reps >= reps);
       return (
-        sets: [for (final l in last) SessionSet(hit ? l.reps + 1 : l.reps, l.weight, false)],
+        sets: [for (final l in last) SessionSet(hit ? l.reps + 1 : keep(l), l.weight, false)],
         weightKg: 0.0,
-        reps: hit ? reps + 1 : reps,
+        reps: hit ? reps + 1 : keep(last.first),
         move: hit ? NextMove.reps : NextMove.hold,
       );
     }

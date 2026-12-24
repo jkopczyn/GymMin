@@ -403,6 +403,22 @@ void main() {
     });
   });
 
+  group('a zero-rep set with a stored plan', () {
+    test('is a miss and the next session uses the planned reps', () {
+      logSession([0, 5, 5, 5, 5]);
+      expect(fit.nextTarget(squat)!.move, NextMove.hold);
+      expect(nextOpens(), nBy(5, 85));
+    });
+
+    test('counts toward the deload', () {
+      for (var i = 0; i < 3; i++) {
+        logSession([0, 5, 5, 5, 5], opensWith: nBy(5, 85));
+      }
+      expect(fit.stallStreak(squat), 3);
+      expect(nextOpens(), nBy(5, 75));
+    });
+  });
+
   test('skipping an exercise entirely is not a miss', () {
     fit.toggleRoutineExercise(routineId, deadlift);
     fit.setRoutineSetCount(routineId, deadlift, 1);
