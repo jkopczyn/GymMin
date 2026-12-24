@@ -61,8 +61,9 @@ class WorkoutPreviewSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
+          // With a workout parked, the callers' startRoutine goes back to it.
           PrimaryButton(
-            label: t.startWorkout,
+            label: fit.sessionParked ? t.resumeWorkout : t.startWorkout,
             icon: Ic.play,
             onTap: exercises.isEmpty ? null : () => Navigator.pop(context, true),
           ),

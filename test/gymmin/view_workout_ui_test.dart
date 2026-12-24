@@ -159,4 +159,25 @@ void main() {
     expect(find.byType(WorkoutPreviewSheet), findsOneWidget);
     expect(fit.session, isNull);
   });
+
+  testWidgets('with a workout parked, the preview offers to resume it instead of starting', (tester) async {
+    final a = stronglifts();
+    final b = stronglifts('Workout B');
+    await pumpApp(tester);
+    fit.startRoutine(fit.routineById(a)!);
+    fit.parkSession();
+    await settleStarted(tester);
+    expect(fit.sessionParked, isTrue);
+    showRoutineMenu(tester.element(find.byType(Scaffold).first), fit.routineById(b)!);
+    await tester.pumpAndSettle();
+    await tester.tap(viewButton());
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutPreviewSheet), findsOneWidget);
+    expect(inPreview(find.text(titleCase(t.startWorkout))), findsNothing);
+    await tester.tap(inPreview(find.text(titleCase(t.resumeWorkout))));
+    await settleStarted(tester);
+    expect(fit.session?.routineId, a);
+    expect(fit.sessionParked, isFalse);
+    await exitSession(tester);
+  });
 }
