@@ -362,7 +362,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       base = _modeOpeners(mode, last, id, nth);
     } else if (last.isNotEmpty) {
       final plan = hasProgress(id) ? _nextPlan(id, nth) : null;
-      base = plan?.sets ?? last.map((l) => SessionSet(l.reps, l.weight, false)).toList();
+      base = plan?.sets ?? last.map((l) => SessionSet(l.reps, _reusedLoad(id, l.weight), false)).toList();
     } else {
       final w = isRepsOnly(id) ? 0.0 : _onPlates(id, 20.0);
       base = [for (var i = 0; i < kDefaultRoutineSets; i++) SessionSet(10, w, false)];
@@ -436,6 +436,18 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   }
 
   ({List<SessionSet> sets, double weightKg, int reps, NextMove move})? _nextPlan(String id, [int nth = 0]) {
+    final plan = _nextPlanRaw(id, nth);
+    if (plan == null || _plateBar(id) == null) return plan;
+    for (final st in plan.sets) {
+      st.weight = _reusedLoad(id, st.weight);
+    }
+    return (sets: plan.sets, weightKg: _reusedLoad(id, plan.weightKg), reps: plan.reps, move: plan.move);
+  }
+
+  /// A working weight taken from history, resolved to what the place can load.
+  double _reusedLoad(String id, double kg) => kg <= 0 || isRepsOnly(id) ? kg : _onPlates(id, kg);
+
+  ({List<SessionSet> sets, double weightKg, int reps, NextMove move})? _nextPlanRaw(String id, [int nth = 0]) {
     if (modeOf(id).isNotEmpty) return null;
     final rule = progressRule(id);
     if (rule.kind == ProgressKind.manual) return null;

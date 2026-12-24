@@ -372,4 +372,48 @@ void main() {
     expect(watch.elapsedMilliseconds, lessThan(3000));
     expect(shown(fit.nextTarget(bench)!.weightKg), 140);
   });
+
+  group('weights reused from another place', () {
+    void sparsePlace() {
+      place = fit.addPlace('Hotel', equipment: {'Barbell'});
+      fit.setActivePlace(place);
+      fit.setPlaceBar(place, lb(45));
+      fit.setPlatePairs(place, lb(45), 1);
+    }
+
+    void logged95(List<int> reps) => fit.sessions.add(LoggedSession(
+        DateTime.now().subtract(const Duration(days: 2)), 600,
+        [LoggedExercise(bench, 'Bench', 'chest', [for (final r in reps) LoggedSet(r, lb(95))])]));
+
+    test('with progression off the opener drops to a loadable weight', () {
+      fit.autoProgress = 'off';
+      fit.progressStep.remove(bench);
+      sparsePlace();
+      logged95([5, 5, 5]);
+      fit.sessionPicks
+        ..clear()
+        ..add(bench);
+      fit.startSession();
+      expect([for (final s in fit.session!.exercises.single.sets) shown(s.weight)], [45, 45, 45]);
+    });
+
+    test('a hold target drops to a loadable weight', () {
+      sparsePlace();
+      fit.progressStep[bench] = lb(5);
+      logged95([5, 5, 3]);
+      final next = fit.nextTarget(bench)!;
+      expect(next.move, NextMove.hold);
+      expect(shown(next.weightKg), 45);
+    });
+
+    test('a weight typed into the routine plan stays as typed', () {
+      sparsePlace();
+      logged95([5, 5, 5]);
+      final r = fit.createRoutine('A');
+      fit.toggleRoutineExercise(r, bench);
+      fit.setPlannedSets(r, bench, [PlannedSet(reps: 5, weightKg: lb(95))]);
+      fit.startRoutine(fit.routines.single);
+      expect(shown(fit.session!.exercises.single.sets.single.weight), 95);
+    });
+  });
 }
