@@ -179,6 +179,15 @@ mixin ToolsState on FitCore {
         ? _plateSteps
         : (stock.keys.toList()..sort((a, b) => b.compareTo(a)));
     double perSide = math.max(0, (displayTarget - displayBar) / 2);
+    if (stock != null) {
+      final sums = _perSideSums(stock);
+      final aim = (perSide * 1000).round() + 5;
+      var best = 0;
+      for (final k in sums.keys) {
+        if (k <= aim && k > best) best = k;
+      }
+      return sums[best]!;
+    }
     final out = <({double weight, int count})>[];
     for (final p in steps) {
       var count = (perSide / p + 1e-6).floor();
@@ -191,9 +200,44 @@ mixin ToolsState on FitCore {
     return out;
   }
 
+  Map<int, List<({double weight, int count})>> _perSideSums(Map<double, int> stock) {
+    final sizes = stock.keys.toList()..sort((a, b) => b.compareTo(a));
+    var sums = <int, List<({double weight, int count})>>{0: const []};
+    for (final p in sizes) {
+      final unit = (p * 1000).round();
+      final next = {...sums};
+      for (final e in sums.entries) {
+        for (var n = 1; n <= (stock[p] ?? 0); n++) {
+          final key = e.key + unit * n;
+          final plates = [...e.value, (weight: p, count: n)];
+          final had = next[key];
+          if (had == null || plates.fold<int>(0, (a, x) => a + x.count) < had.fold<int>(0, (a, x) => a + x.count)) {
+            next[key] = plates;
+          }
+        }
+      }
+      sums = next;
+    }
+    return sums;
+  }
+
   double loadableTotal(double displayTarget, double displayBar) {
     final parts = platesPerSide(displayTarget, displayBar);
     return _round1(displayBar + parts.fold<double>(0, (a, p) => a + p.weight * p.count) * 2);
+  }
+
+  double? platesUpTo(double displayTarget, double displayBar) =>
+      plateStockKg == null ? null : loadableTotal(displayTarget, displayBar);
+
+  double? platesAbove(double displayWeight, double displayBar) {
+    final stock = plateStockDisplay;
+    if (stock == null) return null;
+    final above = ((displayWeight - displayBar) / 2 * 1000).round() + 5;
+    int? best;
+    for (final k in _perSideSums(stock).keys) {
+      if (k > above && (best == null || k < best)) best = k;
+    }
+    return best == null ? null : _round1(displayBar + best / 1000 * 2);
   }
 
   bool hasOwnBar(String id) => exerciseBar.containsKey(id);
@@ -230,6 +274,15 @@ mixin ToolsState on FitCore {
     const spec = [(40, 10), (60, 5), (80, 3), (90, 1)];
     final step = isLb ? 5.0 : 2.5;
     final target = toDisplayWeight(warmupTarget);
+    if (plateStockKg != null) {
+      final out = <({String pct, int reps, double weight})>[];
+      for (final s in spec) {
+        final w = loadableTotal(target * s.$1 / 100, defaultBar);
+        if (w > target + 0.01 || out.any((o) => (o.weight - w).abs() < 0.01)) continue;
+        out.add((pct: '${s.$1}%', reps: s.$2, weight: w));
+      }
+      return out;
+    }
     return spec
         .map((s) => (
               pct: '${s.$1}%',

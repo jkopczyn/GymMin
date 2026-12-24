@@ -249,7 +249,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       ];
     }
     final first = base.isEmpty ? SessionSet(10, 0, false) : base.first;
-    final warmWeight = fromDisplayWeight(_roundTo(toDisplayWeight(first.weight * 0.5), plateStep));
+    final warmWeight = _plateBar(id) == null
+        ? fromDisplayWeight(_roundTo(toDisplayWeight(first.weight * 0.5), plateStep))
+        : _onPlates(id, first.weight * 0.5);
     final out = <SessionSet>[];
     var w = 0;
     final hold = nextHoldSeconds(id, nth);
@@ -357,7 +359,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       final plan = hasProgress(id) ? _nextPlan(id, nth) : null;
       base = plan?.sets ?? last.map((l) => SessionSet(l.reps, l.weight, false)).toList();
     } else {
-      final w = isRepsOnly(id) ? 0.0 : 20.0;
+      final w = isRepsOnly(id) ? 0.0 : _onPlates(id, 20.0);
       base = [for (var i = 0; i < kDefaultRoutineSets; i++) SessionSet(10, w, false)];
     }
     if (count == null || count == base.length || _drivesSets(id)) return base;
@@ -420,6 +422,12 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     final shown = toDisplayWeight(from);
     var next = (shown * (100 - progressRule(id).deloadPct) / 100 / grid).round() * grid;
     if (next >= shown) next = shown - grid;
+    final bar = _plateBar(id);
+    if (bar != null) {
+      var v = platesUpTo(next, bar)!;
+      if (v >= shown - 0.01) v = platesUpTo(shown - 0.02, bar)!;
+      return fromDisplayWeight(v);
+    }
     return _round3(fromDisplayWeight(math.max(0.0, next)));
   }
 
@@ -451,7 +459,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         }
         return v;
       }
-      return assisted ? math.max(0.0, w - step * times) : w + step * times;
+      return assisted ? math.max(0.0, w - step * times) : _platesUp(id, w, w + step * times);
     }
     final volume = rule.kind == ProgressKind.volume;
 
@@ -604,7 +612,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       if (modeOf(e.id).isNotEmpty || isRepsOnly(e.id)) continue;
       for (final st in e.sets) {
         if (st.kind == SetKind.warmup || st.weight <= 0) continue;
-        st.weight = fromDisplayWeight(_roundTo(toDisplayWeight(st.weight * 0.9), plateStep));
+        st.weight = _plateBar(e.id) == null
+            ? fromDisplayWeight(_roundTo(toDisplayWeight(st.weight * 0.9), plateStep))
+            : _onPlates(e.id, st.weight * 0.9);
       }
     }
   }
@@ -1724,12 +1734,41 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
 
   static const _warmupSpec = [(0.4, 10), (0.6, 5), (0.8, 3)];
 
+  double? _plateBar(String id) {
+    if (plateStockKg == null || stackFor(id) != null || isAssisted(id)) return null;
+    final equipment = exerciseById(id)?.equipment ?? '';
+    if (equipment != 'Barbell' && !hasOwnBar(id)) return null;
+    return barFor(id, equipment: equipment);
+  }
+
+  double _onPlates(String id, double kg) {
+    final bar = _plateBar(id);
+    return bar == null ? kg : fromDisplayWeight(platesUpTo(toDisplayWeight(kg), bar)!);
+  }
+
+  double _platesUp(String id, double from, double to) {
+    final bar = _plateBar(id);
+    if (bar == null) return to;
+    final down = platesUpTo(toDisplayWeight(to), bar)!;
+    if (down > toDisplayWeight(from) + 0.01) return fromDisplayWeight(down);
+    return fromDisplayWeight(platesAbove(toDisplayWeight(from), bar) ?? down);
+  }
+
   List<SessionSet> _warmupFor(List<SessionSet> sets, [String? id]) {
     if (sets.isEmpty) return const [];
     final target = sets.map((st) => st.weight).reduce(math.max);
     if (target <= 0) {
       final reps = sets.map((st) => st.reps).reduce(math.max);
       return reps < 2 ? const [] : [SessionSet((reps / 2).ceil(), 0, false, kind: SetKind.warmup)];
+    }
+    if (id != null && _plateBar(id) != null) {
+      final out = <SessionSet>[];
+      for (final spec in _warmupSpec) {
+        final w = _onPlates(id, target * spec.$1);
+        if (w > target + 0.01 || out.any((st) => (st.weight - w).abs() < 0.01)) continue;
+        out.add(SessionSet(spec.$2, w, false, kind: SetKind.warmup));
+      }
+      return out;
     }
     return [
       for (final spec in _warmupSpec)
