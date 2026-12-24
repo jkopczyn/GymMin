@@ -156,9 +156,61 @@ void main() {
       });
     });
 
+    // Waits until the reminder queue has stopped calling the plugin, so no job
+    // is left waiting inside a finished test.
+    Future<void> settle(WidgetTester tester) async {
+      var seen = -1;
+      for (var still = 0; still < 3;) {
+        await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
+        still = calls.length == seen ? still + 1 : 0;
+        seen = calls.length;
+      }
+    }
+
     tearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
       TrainReminder.instance.enabled = false;
+    });
+
+    Future<void> drain() async {
+      var seen = -1;
+      for (var still = 0; still < 3;) {
+        await Future.delayed(const Duration(milliseconds: 100));
+        still = calls.length == seen ? still + 1 : 0;
+        seen = calls.length;
+      }
+    }
+
+    Future<void> resumeChecks() async {
+      TrainReminder.instance.enabled = true;
+      fit.setTrainReminder(23 * 60 + 59);
+      await drain();
+      expect(calls.where((c) => c.method == 'zonedSchedule'), isNotEmpty);
+      calls.clear();
+      fit.resumeTrainReminder();
+      await drain();
+      expect(calls.where((c) => c.method == 'cancel' || c.method == 'zonedSchedule'), isEmpty,
+          reason: 'a same-day resume with nothing changed');
+      fit.lastReminderSignature = fit.reminderSignature(day(-1));
+      fit.resumeTrainReminder();
+      await drain();
+      expect(calls.where((c) => c.method == 'zonedSchedule'), isNotEmpty, reason: 'a resume on a later day');
+    }
+
+    test('resume resyncs rotation reminders only when the schedule changed', () async {
+      if (DateTime.now().hour == 23 && DateTime.now().minute >= 58) return;
+      rotation();
+      train(push, day(-3));
+      await resumeChecks();
+    });
+
+    test('resume resyncs weekly reminders only when the schedule changed', () async {
+      if (DateTime.now().hour == 23 && DateTime.now().minute >= 58) return;
+      final a = routine('A');
+      for (var d = 1; d <= 7; d++) {
+        fit.assignRoutineToDay(d, a.id);
+      }
+      await resumeChecks();
     });
 
     testWidgets('reopening after a missed day schedules a reminder for the overdue routine today',
@@ -174,6 +226,8 @@ void main() {
       await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 500)));
       TrainReminder.instance.enabled = true;
       calls.clear();
+      // The reminders were last scheduled yesterday.
+      fit.lastReminderSignature = fit.reminderSignature(day(-1));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       for (var i = 0; i < 50 && !calls.any((c) => c.method == 'zonedSchedule'); i++) {
@@ -187,6 +241,7 @@ void main() {
       ];
       expect(scheduled, isNotEmpty);
       expect(DateTime(scheduled.first.year, scheduled.first.month, scheduled.first.day), today());
+      await settle(tester);
       await close(tester);
     });
   });

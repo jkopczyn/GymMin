@@ -409,7 +409,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
       fit.refreshAlarmPermission();
       fit.syncRest();
       fit.refreshWidgets();
-      fit.syncTrainReminder();
+      fit.resumeTrainReminder();
       fit.refreshSteps();
       fit.refreshHealth();
     }

@@ -1036,8 +1036,33 @@ class FitState extends FitCore
   static String _normName(String s) =>
       s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
 
+  /// What [syncTrainReminder] last asked for, so a resume can skip an unchanged
+  /// resync (cancelling also removes a reminder already shown).
+  @visibleForTesting
+  String? lastReminderSignature;
+
+  @visibleForTesting
+  String reminderSignature(DateTime now) {
+    if (trainReminderMin == null) return 'off';
+    final weekdays = reminderWeekdays;
+    final days = [
+      for (var i = 0; i < 28; i++)
+        if (DateTime(now.year, now.month, now.day + i) case final d
+            when (weekdays.isEmpty || weekdays.contains(d.weekday)) &&
+                !daysOff.containsKey(dayIdOf(d)) &&
+                !(rotating && rotationRestOn(d)))
+          i,
+    ];
+    return [_dayKey(now), reminderMinute, trainAgainMin, trainedToday, days.join(',')].join('|');
+  }
+
+  void resumeTrainReminder() {
+    if (reminderSignature(DateTime.now()) != lastReminderSignature) syncTrainReminder();
+  }
+
   @override
   void syncTrainReminder() {
+    lastReminderSignature = reminderSignature(DateTime.now());
     if (trainReminderMin == null) {
       TrainReminder.instance.cancel();
       return;
