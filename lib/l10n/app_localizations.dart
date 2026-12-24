@@ -15517,6 +15517,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Based on GymMane by InlitX'**
   String get basedOnGymMane;
+
+  /// No description provided for @viewWorkout.
+  ///
+  /// In en, this message translates to:
+  /// **'View workout'**
+  String get viewWorkout;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

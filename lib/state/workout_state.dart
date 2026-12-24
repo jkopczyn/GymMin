@@ -205,9 +205,14 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
 
   void startRoutine(Routine r, {DateTime? on}) {
     if (_backToParked()) return;
+    final s = previewRoutine(r, on: on);
+    if (s != null) _enterSession(s);
+  }
+
+  WorkoutSession? previewRoutine(Routine r, {DateTime? on}) {
     final slots = routineSlots(r);
-    if (slots.isEmpty) return;
-    _beginSession([for (final s in slots) s.ex],
+    if (slots.isEmpty) return null;
+    return _newSession([for (final s in slots) s.ex],
         slots: [for (final s in slots) s.slot],
         plan: {for (final s in slots) s.slot: routineSets(r, s.slot)},
         planned: {for (final s in slots) if (hasPlan(r, s.slot)) s.slot: plannedSets(r, s.slot)},
@@ -564,13 +569,23 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       Set<String> chained = const {},
       Set<String> jumped = const {},
       String? routineId,
+      DateTime? on}) =>
+      _enterSession(_newSession(exs,
+          slots: slots, plan: plan, planned: planned, chained: chained, jumped: jumped, routineId: routineId, on: on));
+
+  WorkoutSession _newSession(List<Exercise> exs,
+      {List<String>? slots,
+      Map<String, int>? plan,
+      Map<String, List<PlannedSet>> planned = const {},
+      Set<String> chained = const {},
+      Set<String> jumped = const {},
+      String? routineId,
       DateTime? on}) {
     final s = WorkoutSession()..routineId = routineId;
     if (on != null) {
       s.loggedAt = DateTime(on.year, on.month, on.day, 12);
       s.manual = true;
     }
-    logDay = null;
     final seen = <String, int>{};
     s.exercises = [];
     for (final (i, ex) in exs.indexed) {
@@ -588,6 +603,11 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       ));
     }
     if (deloadWeek && !s.manual) _lighten(s);
+    return s;
+  }
+
+  void _enterSession(WorkoutSession s) {
+    logDay = null;
     _restTimer?.cancel();
     _elapsedBefore = 0;
     sessionPaused = false;

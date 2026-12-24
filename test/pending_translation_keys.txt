@@ -137,3 +137,4 @@ jumpSetLink
 basedOnGymMane
 rotationNextOn
 rotationNextToday
+viewWorkout
