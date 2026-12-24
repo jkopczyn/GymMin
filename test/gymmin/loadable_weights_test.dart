@@ -287,4 +287,48 @@ void main() {
       expect(seen, [for (var v = 50.0; v <= 100; v += 5) v]);
     });
   });
+
+  group('plates and bars in mixed units', () {
+    void lbBarKgPlates() {
+      place = fit.addPlace('Home', equipment: {'Barbell'});
+      fit.setActivePlace(place);
+      fit.setPlaceBar(place, lb(45));
+      fit.setPlatePairs(place, 10, 1);
+    }
+
+    test('a pair of 10 kg plates on a 45 lb bar gives a heavier total than the bar', () {
+      lbBarKgPlates();
+      expect(fit.platesAbove(45, 45), 89.1);
+      expect(fit.platesAbove(89, 45), 89.1);
+      expect(fit.platesAbove(89.1, 45), isNull);
+    });
+
+    test('the opener on a 45 lb bar is stored at the bar\'s mass after switching to kg', () {
+      lbBarKgPlates();
+      final bar = fit.placeBarKg!;
+      fit.setUnits('kg');
+      fit.sessionPicks
+        ..clear()
+        ..add(bench);
+      fit.startSession();
+      for (final s in fit.session!.exercises.single.sets) {
+        expect(s.weight, closeTo(bar, 1e-6));
+      }
+    });
+
+    test('a deload in kg on a 45 lb bar lands on a loadable total', () {
+      lbBarKgPlates();
+      final bar = fit.placeBarKg!;
+      fit.setUnits('kg');
+      fit.progressStep[bench] = 2.5;
+      final full = bar + 20;
+      for (final d in [9, 6, 3]) {
+        fit.sessions.add(LoggedSession(DateTime.now().subtract(Duration(days: d)), 600,
+            [LoggedExercise(bench, 'Bench', 'chest', [LoggedSet(5, full), LoggedSet(3, full), LoggedSet(3, full)])]));
+      }
+      final next = fit.nextTarget(bench)!;
+      expect(next.deload, isTrue);
+      expect(next.weightKg, closeTo(bar, 1e-6));
+    });
+  });
 }

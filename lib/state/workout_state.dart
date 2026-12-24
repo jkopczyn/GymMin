@@ -429,9 +429,8 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     if (next >= shown) next = shown - grid;
     final bar = _plateBar(id);
     if (bar != null) {
-      var v = platesUpTo(next, bar)!;
-      if (v >= shown - 0.01) v = platesUpTo(shown - 0.02, bar)!;
-      return fromDisplayWeight(v);
+      final v = loadUpToKg(fromDisplayWeight(next), bar)!;
+      return v < from - ToolsState._loadTol ? v : loadUpToKg(from - 2 * ToolsState._loadTol, bar)!;
     }
     return _round3(fromDisplayWeight(math.max(0.0, next)));
   }
@@ -1754,24 +1753,25 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
 
   static const _warmupSpec = [(0.4, 10), (0.6, 5), (0.8, 3)];
 
+  /// The bar in kg when [id] is loaded with the place's plates, else null.
   double? _plateBar(String id) {
     if (plateStockKg == null || stackFor(id) != null || isAssisted(id)) return null;
     final equipment = exerciseById(id)?.equipment ?? '';
     if (equipment != 'Barbell' && !hasOwnBar(id)) return null;
-    return barFor(id, equipment: equipment);
+    return barKgFor(id, equipment: equipment);
   }
 
   double _onPlates(String id, double kg) {
     final bar = _plateBar(id);
-    return bar == null ? kg : fromDisplayWeight(platesUpTo(toDisplayWeight(kg), bar)!);
+    return bar == null ? kg : loadUpToKg(kg, bar)!;
   }
 
   double _platesUp(String id, double from, double to) {
     final bar = _plateBar(id);
     if (bar == null) return to;
-    final down = platesUpTo(toDisplayWeight(to), bar)!;
-    if (down > toDisplayWeight(from) + 0.01) return fromDisplayWeight(down);
-    return fromDisplayWeight(platesAbove(toDisplayWeight(from), bar) ?? down);
+    final down = loadUpToKg(to, bar)!;
+    if (down > from + ToolsState._loadTol) return down;
+    return loadAboveKg(from, bar) ?? down;
   }
 
   List<SessionSet> _warmupFor(List<SessionSet> sets, [String? id]) {

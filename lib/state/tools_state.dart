@@ -226,21 +226,70 @@ mixin ToolsState on FitCore {
     return _round1(displayBar + parts.fold<double>(0, (a, p) => a + p.weight * p.count) * 2);
   }
 
-  double? platesUpTo(double displayTarget, double displayBar) =>
-      plateStockKg == null ? null : loadableTotal(displayTarget, displayBar);
+  double? platesUpTo(double displayTarget, double displayBar) {
+    final kg = loadUpToKg(fromDisplayWeight(displayTarget), fromDisplayWeight(displayBar));
+    return kg == null ? null : _round1(toDisplayWeight(kg));
+  }
 
   double? platesAbove(double displayWeight, double displayBar) {
-    final stock = plateStockDisplay;
+    final kg = loadAboveKg(fromDisplayWeight(displayWeight), fromDisplayWeight(displayBar));
+    return kg == null ? null : _round1(toDisplayWeight(kg));
+  }
+
+  static const _loadTol = 0.02;
+
+  /// Per-side plate sums in kg from the stored plate masses, ascending.
+  List<double>? get _perSideKg {
+    final stock = plateStockKg;
     if (stock == null) return null;
-    final above = ((displayWeight - displayBar) / 2 * 1000).round() + 5;
-    int? best;
-    for (final k in _perSideSums(stock).keys) {
-      if (k > above && (best == null || k < best)) best = k;
+    var sums = <int>{0};
+    for (final e in stock.entries) {
+      final unit = (e.key * 1e6).round();
+      sums = {
+        for (final s in sums)
+          for (var n = 0; n <= e.value; n++) s + unit * n,
+      };
     }
-    return best == null ? null : _round1(displayBar + best / 1000 * 2);
+    final sorted = sums.toList()..sort();
+    final out = <double>[];
+    for (final s in sorted) {
+      final kg = s / 1e6;
+      if (out.isEmpty || kg - out.last > _loadTol) out.add(kg);
+    }
+    return out;
+  }
+
+  /// The heaviest total at or under [kg] on a bar of [barKg], never under the bar.
+  double? loadUpToKg(double kg, double barKg) {
+    final sides = _perSideKg;
+    if (sides == null) return null;
+    var best = 0.0;
+    for (final s in sides) {
+      if (barKg + 2 * s > kg + _loadTol) break;
+      best = s;
+    }
+    return barKg + 2 * best;
+  }
+
+  /// The lightest total above [kg] on a bar of [barKg], or null if none.
+  double? loadAboveKg(double kg, double barKg) {
+    final sides = _perSideKg;
+    if (sides == null) return null;
+    for (final s in sides) {
+      if (barKg + 2 * s > kg + _loadTol) return barKg + 2 * s;
+    }
+    return null;
   }
 
   bool hasOwnBar(String id) => exerciseBar.containsKey(id);
+
+  /// [barFor] in stored kg, without rounding to display units.
+  double barKgFor(String id, {String equipment = 'Barbell'}) {
+    final kg = exerciseBar[id];
+    if (kg != null) return kg;
+    if (equipment != 'Barbell') return 0;
+    return placeBarKg ?? plateBar ?? fromDisplayWeight(isLb ? 45 : 20);
+  }
 
   double barFor(String id, {String equipment = 'Barbell'}) {
     final kg = exerciseBar[id];
