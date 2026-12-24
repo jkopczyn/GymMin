@@ -143,6 +143,7 @@ class ViewWorkoutButton extends StatelessWidget {
       label: t.viewWorkout,
       button: true,
       excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

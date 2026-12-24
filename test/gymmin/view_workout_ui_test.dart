@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymmane/app/gymmane_app.dart';
 import 'package:gymmane/l10n/l10n.dart';
@@ -195,5 +196,19 @@ void main() {
     await tester.tap(viewButton());
     await tester.pumpAndSettle();
     expect(inPreview(find.textContaining(t.sidesReps(st.reps, st.repsR!))), findsWidgets);
+  });
+
+  testWidgets('a screen reader can open the preview from Home', (tester) async {
+    final handle = tester.ensureSemantics();
+    final id = stronglifts();
+    fit.assignRoutineToDay(DateTime.now().weekday, id);
+    await pumpApp(tester);
+    final node = tester.getSemantics(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == t.viewWorkout));
+    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    tester.semantics.tap(find.semantics.byLabel(t.viewWorkout));
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutPreviewSheet), findsOneWidget);
+    expect(fit.session, isNull);
+    handle.dispose();
   });
 }
