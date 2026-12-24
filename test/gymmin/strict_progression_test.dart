@@ -70,7 +70,7 @@ void main() {
             's': [for (final (r, w) in sets) {'r': r, 'w': lb(w)}],
           }
         ],
-        if (routine != null) 'r': routine,
+        'r': ?routine,
       };
 
   List<(int, double)> working(List<SessionSet> sets) =>
