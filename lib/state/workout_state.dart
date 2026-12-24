@@ -551,21 +551,23 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         return (sets: shaped(more, (w) => w), weightKg: load, reps: more(last.first), move: NextMove.reps);
       case ProgressKind.amrap:
         final open = last.last.reps;
-        final hit = did && last.take(last.length - 1).every((l) => l.reps >= reps) && open >= reps;
-        if (hit && stuck(open >= reps * 2 ? 2 : 1)) {
-          return (sets: shaped((_) => reps, (w) => w), weightKg: load, reps: reps, move: NextMove.hold);
+        // With a plan, the target is the planned reps and the plan must be met.
+        final aim = met == null ? reps : check.plan!.first;
+        final hit = met ?? (last.take(last.length - 1).every((l) => l.reps >= reps) && open >= reps);
+        if (hit && stuck(open >= aim * 2 ? 2 : 1)) {
+          return (sets: shaped((_) => aim, (w) => w), weightKg: load, reps: aim, move: NextMove.hold);
         }
         if (hit) {
-          final times = open >= reps * 2 ? 2 : 1;
+          final times = open >= aim * 2 ? 2 : 1;
           return (
-            sets: shaped((_) => reps, (w) => heavier(w, times)),
+            sets: shaped((_) => aim, (w) => heavier(w, times)),
             weightKg: heavier(load, times),
-            reps: reps,
+            reps: aim,
             move: NextMove.up,
           );
         }
-        if (needsDeload(id)) return deload(reps);
-        return (sets: shaped((_) => reps, (w) => w), weightKg: load, reps: reps, move: NextMove.hold);
+        if (needsDeload(id)) return deload(aim);
+        return (sets: shaped((_) => aim, (w) => w), weightKg: load, reps: aim, move: NextMove.hold);
       case ProgressKind.manual:
       case ProgressKind.linear:
         if (met != null) {

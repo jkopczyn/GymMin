@@ -354,4 +354,55 @@ void main() {
       expect(fit.nextTarget(squat)!.move, NextMove.hold);
     });
   });
+
+  group('AMRAP with a stored plan', () {
+    void amrap() {
+      fit.setProgressRule(squat, const ProgressRule(kind: ProgressKind.amrap));
+      fit.setProgressRule(squat, const ProgressRule(kind: ProgressKind.amrap, fails: 3));
+    }
+
+    test('a short first set is a miss even when the last set is big', () {
+      amrap();
+      logSession([3, 5, 5, 5, 6]);
+      expect(fit.nextTarget(squat)!.move, NextMove.hold);
+      expect(nextOpens(), nBy(5, 85));
+    });
+
+    test('the bonus step is judged against the planned reps', () {
+      amrap();
+      logSession([5, 5, 5, 5, 9]);
+      expect(nextOpens(), nBy(5, 90));
+    });
+
+    test('twice the planned reps on the last set gives two steps', () {
+      amrap();
+      logSession([5, 5, 5, 5, 10]);
+      expect(nextOpens(), nBy(5, 95));
+    });
+  });
+
+  test('skipping an exercise entirely is not a miss', () {
+    fit.toggleRoutineExercise(routineId, deadlift);
+    fit.setRoutineSetCount(routineId, deadlift, 1);
+    seed(deadlift, 1, 80);
+    void run(bool doSquat) {
+      fit.startRoutine(routine());
+      final s = fit.session!;
+      for (final (e, ex) in s.exercises.indexed) {
+        if (ex.id == squat && !doSquat) continue;
+        for (var i = 0; i < ex.sets.length; i++) {
+          if (ex.sets[i].kind != SetKind.warmup) fit.toggleSet(e, i);
+        }
+      }
+      fit.finishSession();
+    }
+
+    run(true);
+    expect(fit.nextTarget(squat)!.weightKg, closeTo(lb(90), 0.01));
+    run(false);
+    expect(fit.sessions.last.exercises.map((e) => e.id), [deadlift]);
+    expect(fit.nextTarget(squat)!.weightKg, closeTo(lb(90), 0.01));
+    expect(fit.nextTarget(squat)!.move, NextMove.up);
+    expect(fit.stallStreak(squat), 0);
+  });
 }
