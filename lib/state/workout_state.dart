@@ -2693,10 +2693,12 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
               e.id,
               e.name,
               e.primary,
-              e.sets
-                  .map((x) => SessionSet(x.sided ? x.left! : x.reps, x.weight, true,
-                      kind: x.kind, rpe: x.rpe, sec: x.sec, km: x.km, note: x.note, repsR: x.right, planIdx: x.planIdx))
-                  .toList(),
+              _withUnticked(
+                  e,
+                  e.sets
+                      .map((x) => SessionSet(x.sided ? x.left! : x.reps, x.weight, true,
+                          kind: x.kind, rpe: x.rpe, sec: x.sec, km: x.km, note: x.note, repsR: x.right, planIdx: x.planIdx))
+                      .toList()),
               planned: e.planned))
           .toList();
     _restTimer?.cancel();
@@ -2709,6 +2711,25 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     persistNow();
     _refreshWidgets();
     notifyListeners();
+  }
+
+  /// [sets] of a saved [e] with each planned set that was not saved put back
+  /// unticked in plan order, at the planned reps and the working weight.
+  List<SessionSet> _withUnticked(LoggedExercise e, List<SessionSet> sets) {
+    final plan = e.planned ?? const <int>[];
+    final have = {for (final st in sets) if (st.counts) ?st.planIdx};
+    final work = [for (final st in sets) if (st.counts) st.weight];
+    final weight = work.isEmpty ? 0.0 : isAssisted(e.id) ? work.reduce(math.min) : work.reduce(math.max);
+    for (var i = 0; i < plan.length; i++) {
+      if (have.contains(i)) continue;
+      var at = sets.lastIndexWhere((st) => st.counts && st.planIdx != null && st.planIdx! < i) + 1;
+      if (at == 0) {
+        final next = sets.indexWhere((st) => st.counts);
+        at = next < 0 ? sets.length : next;
+      }
+      sets.insert(at, SessionSet(plan[i], weight, false, planIdx: i, repsR: isSidedReps(e.id) ? plan[i] : null));
+    }
+    return sets;
   }
 
   String get summaryDurationLabel {

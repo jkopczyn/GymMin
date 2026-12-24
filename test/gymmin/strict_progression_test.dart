@@ -381,6 +381,28 @@ void main() {
     });
   });
 
+  group('continuing a saved workout', () {
+    test('restores the unticked planned sets so the plan can still be met', () {
+      logSession([5, 5, 5, 5, null]);
+      fit.resumeLoggedSession(fit.sessions.last);
+      final sets = fit.session!.exercises.single.sets.where((s) => s.kind != SetKind.warmup).toList();
+      expect([for (final s in sets) (s.reps, shown(s.weight), s.done, s.planIdx)],
+          [for (var i = 0; i < 4; i++) (5, 85.0, true, i), (5, 85.0, false, 4)]);
+      fit.toggleSet(0, workingIndex(4));
+      fit.finishSession();
+      expect(fit.sessions.last.exercises.single.metPlan, isTrue);
+      expect(nextOpens(), nBy(5, 90));
+    });
+
+    test('restores a missing middle set in plan order', () {
+      logSession([5, null, 5, 5, 5]);
+      fit.resumeLoggedSession(fit.sessions.last);
+      final sets = fit.session!.exercises.single.sets.where((s) => s.kind != SetKind.warmup).toList();
+      expect([for (final s in sets) (s.done, s.planIdx)],
+          [(true, 0), (false, 1), (true, 2), (true, 3), (true, 4)]);
+    });
+  });
+
   test('skipping an exercise entirely is not a miss', () {
     fit.toggleRoutineExercise(routineId, deadlift);
     fit.setRoutineSetCount(routineId, deadlift, 1);
