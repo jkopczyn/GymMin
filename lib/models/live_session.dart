@@ -2,8 +2,11 @@ import 'workout.dart';
 
 class SessionSet {
   SessionSet(this.reps, this.weight, this.done,
-      {this.kind = SetKind.normal, this.rpe, this.sec, this.km, this.rest, this.note = '', this.repsR, this.goal});
+      {this.kind = SetKind.normal, this.rpe, this.sec, this.km, this.rest, this.note = '', this.repsR, this.goal, this.planIdx});
   int reps;
+
+  /// Which planned set this is; null for sets added during the session.
+  int? planIdx;
   int? repsR;
   String? goal;
   String note;
@@ -24,7 +27,8 @@ class SessionSet {
   }
 
   LoggedSet get logged => LoggedSet(weakReps, weight,
-      kind: kind, rpe: rpe, sec: sec, km: km, note: note.trim(), left: repsR == null ? null : reps, right: repsR);
+      kind: kind, rpe: rpe, sec: sec, km: km, note: note.trim(), left: repsR == null ? null : reps, right: repsR,
+      planIdx: planIdx);
 
   SessionSet copy({bool done = false}) =>
       SessionSet(reps, weight, done, kind: kind, rpe: rpe, sec: sec, km: km, repsR: repsR, goal: goal);
@@ -42,6 +46,7 @@ class SessionSet {
         if (km != null) 'km': km,
         if (rest != null) 'rs': rest,
         if (note.isNotEmpty) 'n': note,
+        if (planIdx != null) 'pi': planIdx,
       };
   factory SessionSet.fromJson(Map<String, dynamic> j) => SessionSet(
         (j['r'] as num).toInt(),
@@ -55,12 +60,13 @@ class SessionSet {
         note: j['n'] as String? ?? '',
         repsR: (j['rr'] as num?)?.toInt(),
         goal: j['g'] as String?,
+        planIdx: (j['pi'] as num?)?.toInt(),
       )..half = j['h'] as bool? ?? false;
 }
 
 class SessionExercise {
   SessionExercise(this.id, this.name, this.primary, this.sets,
-      {this.linkedNext = false, this.jumpNext = false, this.swappedFrom, this.slot});
+      {this.linkedNext = false, this.jumpNext = false, this.swappedFrom, this.slot, this.planned});
   final String id;
   final String name;
   final String primary;
@@ -69,6 +75,9 @@ class SessionExercise {
   bool jumpNext;
   final String? swappedFrom;
   String? slot;
+
+  /// Reps of each working set as planned when the routine session started.
+  List<int>? planned;
 
   String get routineSlot => slot ?? swappedFrom ?? id;
 
@@ -83,6 +92,7 @@ class SessionExercise {
         if (jumpNext) 'j': true,
         if (swappedFrom != null) 'sw': swappedFrom,
         if (slot != null) 'sl': slot,
+        if (planned != null) 'pl': planned,
       };
   factory SessionExercise.fromJson(Map<String, dynamic> j) => SessionExercise(
         j['id'] as String,
@@ -93,6 +103,7 @@ class SessionExercise {
         jumpNext: j['j'] as bool? ?? false,
         swappedFrom: j['sw'] as String?,
         slot: j['sl'] as String?,
+        planned: (j['pl'] as List?)?.map((e) => (e as num).toInt()).toList(),
       );
 }
 

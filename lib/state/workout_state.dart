@@ -376,6 +376,31 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     ];
   }
 
+  /// Whether [e] met (with its reps) and did every planned set, and that plan.
+  /// A routine session saved before plans were kept gets a plan inferred from
+  /// the routine as it is now: its set count, and its planned reps or else the
+  /// first working set's reps. Otherwise all are null.
+  ({bool? met, bool? did, List<int>? plan}) _planCheck(LoggedExercise e, [int nth = 0]) {
+    if (e.planned != null) return (met: e.metPlan, did: e.didPlan, plan: e.planned);
+    const none = (met: null, did: null, plan: null);
+    final r = routineById(routineOfLogged(e) ?? '');
+    final slots = r?.slotsOf(e.id) ?? const <String>[];
+    final work = e.workingSets;
+    if (r == null || slots.isEmpty || work.isEmpty || modeOf(e.id).isNotEmpty) return none;
+    final slot = slots[nth.clamp(0, slots.length - 1)];
+    final given = [for (final p in plannedSets(r, slot)) if (p.kind != SetKind.warmup) p.reps];
+    final count = routineSets(r, slot);
+    if (count <= 0) return none;
+    final plan = [for (var i = 0; i < count; i++) (i < given.length ? given[i] : null) ?? work.first.reps];
+    if (plan.any((r) => r <= 0)) return none;
+    final did = work.length >= count;
+    var met = did;
+    for (var i = 0; i < work.length && met; i++) {
+      if (work[i].reps < plan[math.min(i, count - 1)]) met = false;
+    }
+    return (met: met, did: did, plan: plan);
+  }
+
   bool _drivesSets(String id) => hasProgress(id) && progressRule(id).kind == ProgressKind.volume;
 
   bool _drivesReps(String id) {
@@ -397,11 +422,14 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     for (var i = 0; i < h.length; i++) {
       final sets = h[i].ex.workingSets;
       if (sets.isEmpty || !same(h[i].ex)) break;
+      final (met: met, did: did, plan: _) = _planCheck(h[i].ex);
       if (rule.usesRange) {
-        if (sets.every((s) => s.reps >= rule.high)) break;
+        if (did != false && sets.every((s) => s.reps >= rule.high)) break;
         final older = i + 1 < h.length ? h[i + 1].ex : null;
         if (older == null || older.workingSets.isEmpty || !same(older)) break;
         if (total(sets) > total(older.workingSets)) break;
+      } else if (met != null) {
+        if (met) break;
       } else {
         final target = sets.first.reps;
         if (target <= 0 || sets.every((s) => s.reps >= target)) break;
@@ -451,16 +479,26 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     if (modeOf(id).isNotEmpty) return null;
     final rule = progressRule(id);
     if (rule.kind == ProgressKind.manual) return null;
-    final last = lastSetsFor(id, nth).where((l) => l.counts).toList();
+    final logged = lastLoggedFor(id, nth);
+    final last = (logged?.sets ?? const <LoggedSet>[]).where((l) => l.counts).toList();
     if (last.isEmpty) return null;
     final reps = last.first.reps;
-    if (reps <= 0) return null;
+    // Whether every set planned for that session was done (with its planned
+    // reps); null for free workouts and sessions saved before plans were kept.
+    // With a plan a zero-rep set is a miss, not a reason to skip.
+    final check = _planCheck(logged!, nth);
+    final met = check.met;
+    final did = check.did != false;
+    if (reps <= 0 && met == null) return null;
+    final planned = check.plan;
+    int keep(LoggedSet l) =>
+        l.reps > 0 || planned == null ? l.reps : planned[math.min(l.planIdx ?? 0, planned.length - 1)];
     if (isRepsOnly(id)) {
-      final hit = last.every((l) => l.reps >= reps);
+      final hit = did && reps > 0 && last.every((l) => l.reps >= reps);
       return (
-        sets: [for (final l in last) SessionSet(hit ? l.reps + 1 : l.reps, l.weight, false)],
+        sets: [for (final l in last) SessionSet(hit ? l.reps + 1 : keep(l), l.weight, false)],
         weightKg: 0.0,
-        reps: hit ? reps + 1 : reps,
+        reps: hit ? reps + 1 : keep(last.first),
         move: hit ? NextMove.reps : NextMove.hold,
       );
     }
@@ -479,7 +517,8 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     }
 
     // The plates cannot reach a heavier load within two steps.
-    bool stuck(int times) => _plateBar(id) != null && heavier(load, times) <= load + ToolsState._loadTol;
+    bool stuck(int times, [double? from]) =>
+        _plateBar(id) != null && heavier(from ?? load, times) <= (from ?? load) + ToolsState._loadTol;
     final volume = rule.kind == ProgressKind.volume;
 
     List<SessionSet> shaped(int Function(LoggedSet l) repsOf, double Function(double w) weightOf, [int? count]) => [
@@ -497,7 +536,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     switch (rule.kind) {
       case ProgressKind.double:
       case ProgressKind.volume:
-        final top = last.every((l) => l.reps >= rule.high);
+        final top = did && last.every((l) => l.reps >= rule.high);
         if (top && volume && last.length < rule.maxSets) {
           return (sets: shaped((_) => rule.low, (w) => w, last.length + 1), weightKg: load, reps: rule.low, move: NextMove.addSet);
         }
@@ -517,23 +556,45 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         return (sets: shaped(more, (w) => w), weightKg: load, reps: more(last.first), move: NextMove.reps);
       case ProgressKind.amrap:
         final open = last.last.reps;
-        final hit = last.take(last.length - 1).every((l) => l.reps >= reps) && open >= reps;
-        if (hit && stuck(open >= reps * 2 ? 2 : 1)) {
-          return (sets: shaped((_) => reps, (w) => w), weightKg: load, reps: reps, move: NextMove.hold);
+        // With a plan, the target is the planned reps and the plan must be met.
+        final aim = met == null ? reps : check.plan!.first;
+        final hit = met ?? (last.take(last.length - 1).every((l) => l.reps >= reps) && open >= reps);
+        if (hit && stuck(open >= aim * 2 ? 2 : 1)) {
+          return (sets: shaped((_) => aim, (w) => w), weightKg: load, reps: aim, move: NextMove.hold);
         }
         if (hit) {
-          final times = open >= reps * 2 ? 2 : 1;
+          final times = open >= aim * 2 ? 2 : 1;
           return (
-            sets: shaped((_) => reps, (w) => heavier(w, times)),
+            sets: shaped((_) => aim, (w) => heavier(w, times)),
             weightKg: heavier(load, times),
-            reps: reps,
+            reps: aim,
             move: NextMove.up,
           );
         }
-        if (needsDeload(id)) return deload(reps);
-        return (sets: shaped((_) => reps, (w) => w), weightKg: load, reps: reps, move: NextMove.hold);
+        if (needsDeload(id)) return deload(aim);
+        return (sets: shaped((_) => aim, (w) => w), weightKg: load, reps: aim, move: NextMove.hold);
       case ProgressKind.manual:
       case ProgressKind.linear:
+        if (met != null) {
+          // Judge against the plan: every planned set at one weight with its
+          // planned reps, whatever was logged.
+          final plan = check.plan!;
+          final done = [for (final l in last) if (l.planIdx != null) l.weight];
+          final at = done.isEmpty
+              ? load
+              : assisted
+                  ? done.reduce(math.min)
+                  : done.reduce(math.max);
+          List<SessionSet> even(double w) => [for (final r in plan) SessionSet(r, w, false)];
+          if (!met && needsDeload(id)) {
+            final down = deloadWeight(id, at);
+            return (sets: even(down), weightKg: down, reps: plan.first, move: NextMove.deload);
+          }
+          if (met && !stuck(1, at)) {
+            return (sets: even(heavier(at)), weightKg: heavier(at), reps: plan.first, move: NextMove.up);
+          }
+          return (sets: even(at), weightKg: at, reps: plan.first, move: NextMove.hold);
+        }
         final hit = last.every((l) => l.reps >= reps);
         if (!hit && needsDeload(id)) return deload(reps);
         if (hit && !stuck(1)) {
@@ -625,7 +686,32 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       ));
     }
     if (deloadWeek && !s.manual) _lighten(s);
+    if (routineId != null) {
+      for (final (i, e) in s.exercises.indexed) {
+        _markPlanned(e, planned[slots?[i] ?? e.id]);
+      }
+    }
     return s;
+  }
+
+  /// Records the working sets [e] opens with as the plan its progression is
+  /// judged against. With no history and no planned reps the opening reps are
+  /// a default guess, so no plan is kept.
+  void _markPlanned(SessionExercise e, [List<PlannedSet>? routinePlan]) {
+    if (modeOf(e.id).isNotEmpty) return;
+    final guessed = !(routinePlan?.any((p) => p.kind != SetKind.warmup && p.reps != null) ?? false);
+    if (guessed && lastLoggedFor(e.id) == null) {
+      // An empty plan keeps the old rule without inferring one from the routine.
+      e.planned = const [];
+      return;
+    }
+    final plan = <int>[];
+    for (final st in e.sets) {
+      if (!st.counts) continue;
+      st.planIdx = plan.length;
+      plan.add(st.weakReps);
+    }
+    e.planned = plan;
   }
 
   void _enterSession(WorkoutSession s) {
@@ -677,6 +763,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       e.sets
         ..clear()
         ..addAll(fresh);
+      _markPlanned(e, hasPlan(r, slot) ? plannedSets(r, slot) : null);
     }
     s.deload = false;
     s.lightened = false;
@@ -2005,6 +2092,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         jumpNext: from.jumpNext,
         swappedFrom: from.swappedFrom ?? from.id,
         slot: from.slot);
+    if (s.routineId != null) _markPlanned(next);
     if (started) {
       from.sets.removeWhere((st) => !st.done);
       _unchain(from);
@@ -2091,7 +2179,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       for (final e in s.exercises) {
         final doneSets = e.sets.where((st) => st.done).map((st) => st.logged).toList();
         if (doneSets.isNotEmpty) {
-          logged.add(LoggedExercise(e.id, e.name, e.primary, doneSets, incline: lastIncline(e.id)));
+          logged.add(LoggedExercise(e.id, e.name, e.primary, doneSets, incline: lastIncline(e.id), planned: e.planned));
         }
       }
       final entry = LoggedSession(s.loggedAt ?? DateTime.now(), s.summaryDuration ?? 0, logged, routineId: s.routineId, name: s.name, deload: s.deload);
@@ -2610,10 +2698,13 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
               e.id,
               e.name,
               e.primary,
-              e.sets
-                  .map((x) => SessionSet(x.sided ? x.left! : x.reps, x.weight, true,
-                      kind: x.kind, rpe: x.rpe, sec: x.sec, km: x.km, note: x.note, repsR: x.right))
-                  .toList()))
+              _withUnticked(
+                  e,
+                  e.sets
+                      .map((x) => SessionSet(x.sided ? x.left! : x.reps, x.weight, true,
+                          kind: x.kind, rpe: x.rpe, sec: x.sec, km: x.km, note: x.note, repsR: x.right, planIdx: x.planIdx))
+                      .toList()),
+              planned: e.planned))
           .toList();
     _restTimer?.cancel();
     _elapsedBefore = ls.durationSec;
@@ -2625,6 +2716,25 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     persistNow();
     _refreshWidgets();
     notifyListeners();
+  }
+
+  /// [sets] of a saved [e] with each planned set that was not saved put back
+  /// unticked in plan order, at the planned reps and the working weight.
+  List<SessionSet> _withUnticked(LoggedExercise e, List<SessionSet> sets) {
+    final plan = e.planned ?? const <int>[];
+    final have = {for (final st in sets) if (st.counts) ?st.planIdx};
+    final work = [for (final st in sets) if (st.counts) st.weight];
+    final weight = work.isEmpty ? 0.0 : isAssisted(e.id) ? work.reduce(math.min) : work.reduce(math.max);
+    for (var i = 0; i < plan.length; i++) {
+      if (have.contains(i)) continue;
+      var at = sets.lastIndexWhere((st) => st.counts && st.planIdx != null && st.planIdx! < i) + 1;
+      if (at == 0) {
+        final next = sets.indexWhere((st) => st.counts);
+        at = next < 0 ? sets.length : next;
+      }
+      sets.insert(at, SessionSet(plan[i], weight, false, planIdx: i, repsR: isSidedReps(e.id) ? plan[i] : null));
+    }
+    return sets;
   }
 
   String get summaryDurationLabel {

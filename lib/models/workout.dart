@@ -22,8 +22,11 @@ double Function(String id, double weight, DateTime day)? setLoad;
 
 class LoggedSet {
   LoggedSet(this.reps, this.weight,
-      {this.kind = SetKind.normal, this.rpe, this.sec, this.km, this.note = '', this.left, this.right});
+      {this.kind = SetKind.normal, this.rpe, this.sec, this.km, this.note = '', this.left, this.right, this.planIdx});
   final int reps;
+
+  /// Which planned set of its session this was, if any.
+  final int? planIdx;
   final int? left;
   final int? right;
   final String note;
@@ -54,6 +57,7 @@ class LoggedSet {
         if (sec != null) 't': sec,
         if (km != null) 'km': km,
         if (note.isNotEmpty) 'n': note,
+        if (planIdx != null) 'pi': planIdx,
       };
   factory LoggedSet.fromJson(Map<String, dynamic> j) => LoggedSet(
         (j['r'] as num).toInt(),
@@ -65,6 +69,7 @@ class LoggedSet {
         note: j['n'] as String? ?? '',
         left: (j['rl'] as num?)?.toInt(),
         right: (j['rr'] as num?)?.toInt(),
+        planIdx: (j['pi'] as num?)?.toInt(),
       );
 }
 
@@ -85,7 +90,7 @@ enum PrKind {
 typedef PersonalRecord = ({String id, String name, PrKind kind, double best, double oneRm});
 
 class LoggedExercise {
-  LoggedExercise(this.id, this.name, this.primary, this.sets, {this.incline, this.kcal});
+  LoggedExercise(this.id, this.name, this.primary, this.sets, {this.incline, this.kcal, this.planned});
   final String id;
   final String name;
   final String primary;
@@ -94,7 +99,28 @@ class LoggedExercise {
   int? kcal;
   DateTime? on;
 
+  /// Reps planned for each working set when a routine session started; null
+  /// for free workouts and sessions saved before plans were kept.
+  final List<int>? planned;
+
   List<LoggedSet> get workingSets => sets.where((s) => s.counts).toList();
+
+  /// Whether every planned set was done with at least its planned reps;
+  /// null when there was no plan.
+  bool? get metPlan => _planCheck(true);
+
+  /// Whether every planned set was done, whatever its reps; null when there
+  /// was no plan.
+  bool? get didPlan => _planCheck(false);
+
+  bool? _planCheck(bool reps) {
+    final plan = planned;
+    if (plan == null || plan.isEmpty) return null;
+    for (var i = 0; i < plan.length; i++) {
+      if (!sets.any((s) => s.counts && s.planIdx == i && (!reps || s.reps >= plan[i]))) return false;
+    }
+    return true;
+  }
 
   double get volume {
     final load = setLoad;
@@ -124,6 +150,7 @@ class LoggedExercise {
         's': sets.map((s) => s.toJson()).toList(),
         if (incline != null) 'g': incline,
         if (kcal != null) 'kc': kcal,
+        if (planned != null) 'pl': planned,
       };
   factory LoggedExercise.fromJson(Map<String, dynamic> j) => LoggedExercise(
         j['id'] as String,
@@ -132,6 +159,7 @@ class LoggedExercise {
         (j['s'] as List).map((e) => LoggedSet.fromJson(e as Map<String, dynamic>)).toList(),
         incline: (j['g'] as num?)?.toDouble(),
         kcal: (j['kc'] as num?)?.toInt(),
+        planned: (j['pl'] as List?)?.map((e) => (e as num).toInt()).toList(),
       );
 }
 

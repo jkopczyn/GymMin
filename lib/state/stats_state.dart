@@ -518,6 +518,7 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
       note: old.note,
       left: l,
       right: r,
+      planIdx: old.planIdx,
     );
     persistNow();
     _refreshWidgets();
@@ -1251,6 +1252,18 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
     return out;
   }
 
+  /// The routine of the session [e] was logged in, if any.
+  String? routineOfLogged(LoggedExercise e) => _remember('exRoutine', () {
+        final out = Map<LoggedExercise, String>.identity();
+        for (final s in sessions) {
+          if (s.routineId == null) continue;
+          for (final x in s.exercises) {
+            out[x] = s.routineId!;
+          }
+        }
+        return out;
+      })[e];
+
   Set<LoggedExercise> get _lightExercises => _remember('lightEx', () => Set<LoggedExercise>.identity()
     ..addAll([for (final s in sessions) if (s.deload) ...s.exercises]));
 
@@ -1259,15 +1272,17 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
     return [for (final h in exerciseHistory(id)) if (!light.contains(h.ex)) h];
   }
 
-  List<LoggedSet> lastSetsFor(String id, [int nth = 0]) {
+  List<LoggedSet> lastSetsFor(String id, [int nth = 0]) => lastLoggedFor(id, nth)?.sets ?? const [];
+
+  LoggedExercise? lastLoggedFor(String id, [int nth = 0]) {
     final h = exerciseHistory(id);
-    if (h.isEmpty) return const [];
+    if (h.isEmpty) return null;
     final light = _lightExercises;
     var at = h.indexWhere((e) => !light.contains(e.ex));
     if (at < 0) at = 0;
     final pick = at + nth;
-    if (nth > 0 && pick < h.length && h[pick].date == h[at].date) return h[pick].ex.sets;
-    return h[at].ex.sets;
+    if (nth > 0 && pick < h.length && h[pick].date == h[at].date) return h[pick].ex;
+    return h[at].ex;
   }
 
   String? lastSummaryFor(String id, [int nth = 0]) {
