@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymmane/models/progression.dart';
 import 'package:gymmane/models/workout.dart';
 import 'package:gymmane/services/local_store.dart';
 import 'package:gymmane/state/fit_state.dart';
@@ -252,9 +253,26 @@ void main() {
 
     test('progression swaps plates to reach the next total', () {
       stock(45, {35: 1, 25: 2});
-      fit.progressStep[bench] = lb(5);
+      fit.progressStep[bench] = lb(15);
       logged(2, 115, [5, 5, 5]);
       expect(shown(fit.nextTarget(bench)!.weightKg), 145);
+    });
+
+    test('progression holds when the next loadable total is more than two steps up', () {
+      stock(45, {45: 1});
+      fit.progressStep[bench] = lb(5);
+      logged(2, 45, [5, 5, 5, 5, 5]);
+      final next = fit.nextTarget(bench)!;
+      expect(shown(next.weightKg), 45);
+      expect(next.move, NextMove.hold);
+      expect(fit.platesAbove(45, 45), 135);
+    });
+
+    test('progression may jump up to two steps to reach a loadable total', () {
+      stock(45, {5: 1});
+      fit.progressStep[bench] = lb(5);
+      logged(2, 45, [5, 5, 5]);
+      expect(shown(fit.nextTarget(bench)!.weightKg), 55);
     });
 
     test('a deload lands under the current weight whenever a lighter load exists', () {

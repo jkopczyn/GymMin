@@ -463,8 +463,11 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         }
         return v;
       }
-      return assisted ? math.max(0.0, w - step * times) : _platesUp(id, w, w + step * times);
+      return assisted ? math.max(0.0, w - step * times) : _platesUp(id, w, w + step * times, step);
     }
+
+    // The plates cannot reach a heavier load within two steps.
+    bool stuck(int times) => _plateBar(id) != null && heavier(load, times) <= load + ToolsState._loadTol;
     final volume = rule.kind == ProgressKind.volume;
 
     List<SessionSet> shaped(int Function(LoggedSet l) repsOf, double Function(double w) weightOf, [int? count]) => [
@@ -486,6 +489,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         if (top && volume && last.length < rule.maxSets) {
           return (sets: shaped((_) => rule.low, (w) => w, last.length + 1), weightKg: load, reps: rule.low, move: NextMove.addSet);
         }
+        if (top && stuck(1)) {
+          return (sets: shaped((l) => l.reps, (w) => w), weightKg: load, reps: last.first.reps, move: NextMove.hold);
+        }
         if (top) {
           return (
             sets: shaped((_) => rule.low, heavier, volume ? rule.sets : null),
@@ -500,6 +506,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       case ProgressKind.amrap:
         final open = last.last.reps;
         final hit = last.take(last.length - 1).every((l) => l.reps >= reps) && open >= reps;
+        if (hit && stuck(open >= reps * 2 ? 2 : 1)) {
+          return (sets: shaped((_) => reps, (w) => w), weightKg: load, reps: reps, move: NextMove.hold);
+        }
         if (hit) {
           final times = open >= reps * 2 ? 2 : 1;
           return (
@@ -515,7 +524,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       case ProgressKind.linear:
         final hit = last.every((l) => l.reps >= reps);
         if (!hit && needsDeload(id)) return deload(reps);
-        if (hit) return (sets: shaped((l) => l.reps, heavier), weightKg: heavier(load), reps: reps, move: NextMove.up);
+        if (hit && !stuck(1)) {
+          return (sets: shaped((l) => l.reps, heavier), weightKg: heavier(load), reps: reps, move: NextMove.up);
+        }
         return (sets: shaped((l) => l.reps, (w) => w), weightKg: load, reps: reps, move: NextMove.hold);
     }
   }
@@ -1766,12 +1777,16 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     return bar == null ? kg : loadUpToKg(kg, bar)!;
   }
 
-  double _platesUp(String id, double from, double to) {
+  /// The load to step up to from [from] towards [to]: the heaviest loadable
+  /// total up to [to], else the next one above [from] if it is at most two
+  /// [step]s up, else no change.
+  double _platesUp(String id, double from, double to, double step) {
     final bar = _plateBar(id);
     if (bar == null) return to;
     final down = loadUpToKg(to, bar)!;
     if (down > from + ToolsState._loadTol) return down;
-    return loadAboveKg(from, bar) ?? down;
+    final above = loadAboveKg(from, bar);
+    return above != null && above <= from + 2 * step + ToolsState._loadTol ? above : down;
   }
 
   List<SessionSet> _warmupFor(List<SessionSet> sets, [String? id]) {
