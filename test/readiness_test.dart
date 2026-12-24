@@ -61,8 +61,8 @@ void main() {
   });
 
   test('se puede no preguntar al acabar', () {
-    expect(fit.askCheckIn, true);
-    fit.toggleAskCheckIn();
     expect(fit.askCheckIn, false);
+    fit.toggleAskCheckIn();
+    expect(fit.askCheckIn, true);
   });
 }

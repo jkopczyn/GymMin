@@ -58,7 +58,7 @@ mixin SettingsState on FitCore, ToolsState, LibraryState {
   bool highRefresh = false;
   double maxRefresh = 60;
   bool showMiniBody = true;
-  bool askCheckIn = true;
+  bool askCheckIn = false;
   bool muscleTune = true;
 
   bool voiceCoach = false;
