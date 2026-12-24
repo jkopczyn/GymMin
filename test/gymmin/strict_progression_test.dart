@@ -58,6 +58,21 @@ void main() {
     fit.session = null;
   });
 
+  /// A logged session as saved before plans were kept.
+  Map<String, dynamic> oldJson(List<(int, double)> sets, {String? routine, int days = 1}) => {
+        'd': DateTime.now().subtract(Duration(days: days)).toIso8601String(),
+        'dur': 600,
+        'ex': [
+          {
+            'id': squat,
+            'n': 'Squat',
+            'p': 'quads',
+            's': [for (final (r, w) in sets) {'r': r, 'w': lb(w)}],
+          }
+        ],
+        if (routine != null) 'r': routine,
+      };
+
   List<(int, double)> working(List<SessionSet> sets) =>
       [for (final s in sets) if (s.kind != SetKind.warmup) (s.reps, shown(s.weight))];
 
@@ -230,12 +245,60 @@ void main() {
     });
   });
 
-  group('sessions without a plan keep the old behaviour', () {
-    test('a session saved before plans were kept progresses from its logged sets', () {
-      fit.sessions.add(LoggedSession(DateTime.now().subtract(const Duration(days: 1)), 600,
-          [LoggedExercise(squat, 'x', 'quads', [for (var i = 0; i < 4; i++) LoggedSet(5, lb(85))])],
-          routineId: routineId));
+  group('routine sessions saved before plans were kept', () {
+    void addOld(List<(int, double)> sets, {String? routine, int days = 1}) =>
+        fit.sessions.add(LoggedSession.fromJson(oldJson(sets, routine: routine ?? routineId, days: days)));
+
+    test('5,5,5,5,3 at 85 gives 5 by 5 at 85', () {
+      addOld([(5, 85), (5, 85), (5, 85), (5, 85), (3, 85)]);
+      expect(nextOpens(), nBy(5, 85));
+    });
+
+    test('four sets of 5 at 85 gives 5 by 5 at 85', () {
+      addOld([for (var i = 0; i < 4; i++) (5, 85.0)]);
+      expect(nextOpens(), nBy(5, 85));
+    });
+
+    test('a miss holds at the heaviest working weight logged', () {
+      addOld([(5, 90), (5, 90), (5, 90), (5, 90), (3, 85)]);
       expect(nextOpens(), nBy(5, 90));
+    });
+
+    test('5 by 5 at 85 gives 5 by 5 at 90', () {
+      addOld([for (var i = 0; i < 5; i++) (5, 85.0)]);
+      expect(nextOpens(), nBy(5, 90));
+    });
+
+    test('planned reps in the routine set the target', () {
+      routine().plan[squat] = [for (var i = 0; i < 5; i++) const PlannedSet(reps: 5)];
+      addOld([(4, 85), (5, 85), (5, 85), (5, 85), (5, 85)]);
+      expect(fit.nextTarget(squat)!.move, NextMove.hold);
+      expect(nextOpens(), nBy(5, 85));
+    });
+
+    test('three old misses in a row give the deload', () {
+      fit.sessions.clear();
+      for (final d in [3, 2, 1]) {
+        addOld([(5, 85), (5, 85), (5, 85), (5, 85), (3, 85)], days: d);
+      }
+      expect(fit.stallStreak(squat), 3);
+      expect(nextOpens(), nBy(5, 75));
+    });
+  });
+
+  group('sessions without a plan keep the old behaviour', () {
+    test('an old free session progresses from its logged sets', () {
+      fit.sessions.add(LoggedSession.fromJson(oldJson([for (var i = 0; i < 4; i++) (5, 85.0)])));
+      expect(fit.nextTarget(squat)!.move, NextMove.up);
+      expect(nextOpens(), nBy(5, 90));
+    });
+
+    test('an old session of a deleted routine progresses from its logged sets', () {
+      final gone = fit.createRoutine('Gone');
+      fit.toggleRoutineExercise(gone, squat);
+      fit.sessions.add(LoggedSession.fromJson(oldJson([for (var i = 0; i < 4; i++) (5, 85.0)], routine: gone)));
+      fit.deleteRoutine(gone);
+      expect(fit.nextTarget(squat)!.move, NextMove.up);
     });
 
     test('a first session with no history keeps no plan, so typed reps set the target', () {
@@ -243,7 +306,7 @@ void main() {
       fit.toggleRoutineExercise(routineId, deadlift);
       fit.setRoutineSetCount(routineId, deadlift, 3);
       fit.startRoutine(routine());
-      expect(fit.session!.exercises.single.planned, isNull);
+      expect(fit.session!.exercises.single.planned, isEmpty);
       for (var i = 0; i < 3; i++) {
         fit.setSessionReps(0, workingIndex(i), 5);
         fit.setSessionWeight(0, workingIndex(i), lb(85));

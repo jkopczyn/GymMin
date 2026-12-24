@@ -376,6 +376,30 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     ];
   }
 
+  /// Whether [e] met (with its reps) and did every planned set, and that plan.
+  /// A routine session saved before plans were kept gets a plan inferred from
+  /// the routine as it is now: its set count, and its planned reps or else the
+  /// first working set's reps. Otherwise all are null.
+  ({bool? met, bool? did, List<int>? plan}) _planCheck(LoggedExercise e, [int nth = 0]) {
+    if (e.planned != null) return (met: e.metPlan, did: e.didPlan, plan: e.planned);
+    const none = (met: null, did: null, plan: null);
+    final r = routineById(routineOfLogged(e) ?? '');
+    final slots = r?.slotsOf(e.id) ?? const <String>[];
+    final work = e.workingSets;
+    if (r == null || slots.isEmpty || work.isEmpty || modeOf(e.id).isNotEmpty) return none;
+    final slot = slots[nth.clamp(0, slots.length - 1)];
+    final given = [for (final p in plannedSets(r, slot)) if (p.kind != SetKind.warmup) p.reps];
+    final count = routineSets(r, slot);
+    if (count <= 0) return none;
+    final plan = [for (var i = 0; i < count; i++) (i < given.length ? given[i] : null) ?? work.first.reps];
+    final did = work.length >= count;
+    var met = did;
+    for (var i = 0; i < work.length && met; i++) {
+      if (work[i].reps < plan[math.min(i, count - 1)]) met = false;
+    }
+    return (met: met, did: did, plan: plan);
+  }
+
   bool _drivesSets(String id) => hasProgress(id) && progressRule(id).kind == ProgressKind.volume;
 
   bool _drivesReps(String id) {
@@ -397,9 +421,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     for (var i = 0; i < h.length; i++) {
       final sets = h[i].ex.workingSets;
       if (sets.isEmpty || !same(h[i].ex)) break;
-      final met = h[i].ex.metPlan;
+      final (met: met, did: did, plan: _) = _planCheck(h[i].ex);
       if (rule.usesRange) {
-        if (h[i].ex.didPlan != false && sets.every((s) => s.reps >= rule.high)) break;
+        if (did != false && sets.every((s) => s.reps >= rule.high)) break;
         final older = i + 1 < h.length ? h[i + 1].ex : null;
         if (older == null || older.workingSets.isEmpty || !same(older)) break;
         if (total(sets) > total(older.workingSets)) break;
@@ -461,8 +485,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     if (reps <= 0) return null;
     // Whether every set planned for that session was done (with its planned
     // reps); null for free workouts and sessions saved before plans were kept.
-    final met = logged!.metPlan;
-    final did = logged.didPlan != false;
+    final check = _planCheck(logged!, nth);
+    final met = check.met;
+    final did = check.did != false;
     if (isRepsOnly(id)) {
       final hit = did && last.every((l) => l.reps >= reps);
       return (
@@ -546,7 +571,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         if (met != null) {
           // Judge against the plan: every planned set at one weight with its
           // planned reps, whatever was logged.
-          final plan = logged.planned!;
+          final plan = check.plan!;
           final done = [for (final l in last) if (l.planIdx != null) l.weight];
           final at = done.isEmpty
               ? load
@@ -668,7 +693,11 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   void _markPlanned(SessionExercise e, [List<PlannedSet>? routinePlan]) {
     if (modeOf(e.id).isNotEmpty) return;
     final guessed = !(routinePlan?.any((p) => p.kind != SetKind.warmup && p.reps != null) ?? false);
-    if (guessed && lastLoggedFor(e.id) == null) return;
+    if (guessed && lastLoggedFor(e.id) == null) {
+      // An empty plan keeps the old rule without inferring one from the routine.
+      e.planned = const [];
+      return;
+    }
     final plan = <int>[];
     for (final st in e.sets) {
       if (!st.counts) continue;

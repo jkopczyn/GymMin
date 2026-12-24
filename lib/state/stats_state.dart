@@ -1252,6 +1252,18 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
     return out;
   }
 
+  /// The routine of the session [e] was logged in, if any.
+  String? routineOfLogged(LoggedExercise e) => _remember('exRoutine', () {
+        final out = Map<LoggedExercise, String>.identity();
+        for (final s in sessions) {
+          if (s.routineId == null) continue;
+          for (final x in s.exercises) {
+            out[x] = s.routineId!;
+          }
+        }
+        return out;
+      })[e];
+
   Set<LoggedExercise> get _lightExercises => _remember('lightEx', () => Set<LoggedExercise>.identity()
     ..addAll([for (final s in sessions) if (s.deload) ...s.exercises]));
 
