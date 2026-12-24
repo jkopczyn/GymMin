@@ -331,4 +331,27 @@ void main() {
       expect(next.weightKg, closeTo(bar, 1e-6));
     });
   });
+
+  test('a large mixed inventory answers repeated lookups quickly', () {
+    place = fit.addPlace('Gym', equipment: {'Barbell'});
+    fit.setActivePlace(place);
+    fit.setPlaceBar(place, lb(45));
+    for (final kg in <double>[25, 20, 15, 10, 5, 2.5, 1.25]) {
+      fit.setPlatePairs(place, kg, 4);
+    }
+    for (final p in <double>[45, 35, 25, 10, 5, 2.5]) {
+      fit.setPlatePairs(place, lb(p), 4);
+    }
+    fit.progressStep[bench] = lb(5);
+    fit.sessions.add(LoggedSession(DateTime.now().subtract(const Duration(days: 2)), 600,
+        [LoggedExercise(bench, 'Bench', 'chest', [for (var i = 0; i < 5; i++) LoggedSet(5, lb(135))])]));
+    final watch = Stopwatch()..start();
+    for (var i = 0; i < 100; i++) {
+      fit.nextTarget(bench);
+      fit.platesPerSide(135.0 + i, 45);
+      fit.platesAbove(135.0 + i, 45);
+    }
+    expect(watch.elapsedMilliseconds, lessThan(3000));
+    expect(shown(fit.nextTarget(bench)!.weightKg), 140);
+  });
 }

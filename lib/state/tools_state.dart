@@ -183,10 +183,11 @@ mixin ToolsState on FitCore {
       final sums = _perSideSums(stock);
       final aim = (perSide * 1000).round() + 5;
       var best = 0;
-      for (final k in sums.keys) {
-        if (k <= aim && k > best) best = k;
+      for (final k in sums.sorted) {
+        if (k > aim) break;
+        best = k;
       }
-      return sums[best]!;
+      return sums.plates[best]!;
     }
     final out = <({double weight, int count})>[];
     for (final p in steps) {
@@ -200,7 +201,23 @@ mixin ToolsState on FitCore {
     return out;
   }
 
-  Map<int, List<({double weight, int count})>> _perSideSums(Map<double, int> stock) {
+  static String _stockKey(Map<double, int> stock) =>
+      (stock.entries.toList()..sort((a, b) => a.key.compareTo(b.key))).map((e) => '${e.key}x${e.value}').join(',');
+
+  // Plate combinations depend only on the plates, so these caches are keyed
+  // by the inventory and the bar is added at lookup.
+  String? _sumsKey;
+  ({Map<int, List<({double weight, int count})>> plates, List<int> sorted})? _sums;
+
+  ({Map<int, List<({double weight, int count})>> plates, List<int> sorted}) _perSideSums(Map<double, int> stock) {
+    final key = _stockKey(stock);
+    if (key == _sumsKey && _sums != null) return _sums!;
+    final plates = _buildPerSideSums(stock);
+    _sumsKey = key;
+    return _sums = (plates: plates, sorted: plates.keys.toList()..sort());
+  }
+
+  Map<int, List<({double weight, int count})>> _buildPerSideSums(Map<double, int> stock) {
     final sizes = stock.keys.toList()..sort((a, b) => b.compareTo(a));
     var sums = <int, List<({double weight, int count})>>{0: const []};
     for (final p in sizes) {
@@ -239,9 +256,19 @@ mixin ToolsState on FitCore {
   static const _loadTol = 0.02;
 
   /// Per-side plate sums in kg from the stored plate masses, ascending.
+  String? _kgKey;
+  List<double>? _kgSums;
+
   List<double>? get _perSideKg {
     final stock = plateStockKg;
     if (stock == null) return null;
+    final key = _stockKey(stock);
+    if (key == _kgKey && _kgSums != null) return _kgSums;
+    _kgKey = key;
+    return _kgSums = _buildPerSideKg(stock);
+  }
+
+  List<double> _buildPerSideKg(Map<double, int> stock) {
     var sums = <int>{0};
     for (final e in stock.entries) {
       final unit = (e.key * 1e6).round();
