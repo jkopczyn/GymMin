@@ -518,6 +518,7 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
       note: old.note,
       left: l,
       right: r,
+      planIdx: old.planIdx,
     );
     persistNow();
     _refreshWidgets();
@@ -1259,15 +1260,17 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
     return [for (final h in exerciseHistory(id)) if (!light.contains(h.ex)) h];
   }
 
-  List<LoggedSet> lastSetsFor(String id, [int nth = 0]) {
+  List<LoggedSet> lastSetsFor(String id, [int nth = 0]) => lastLoggedFor(id, nth)?.sets ?? const [];
+
+  LoggedExercise? lastLoggedFor(String id, [int nth = 0]) {
     final h = exerciseHistory(id);
-    if (h.isEmpty) return const [];
+    if (h.isEmpty) return null;
     final light = _lightExercises;
     var at = h.indexWhere((e) => !light.contains(e.ex));
     if (at < 0) at = 0;
     final pick = at + nth;
-    if (nth > 0 && pick < h.length && h[pick].date == h[at].date) return h[pick].ex.sets;
-    return h[at].ex.sets;
+    if (nth > 0 && pick < h.length && h[pick].date == h[at].date) return h[pick].ex;
+    return h[at].ex;
   }
 
   String? lastSummaryFor(String id, [int nth = 0]) {
