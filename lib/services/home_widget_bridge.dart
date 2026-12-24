@@ -238,6 +238,12 @@ class HomeWidgetBridge {
     for (final d in fit.rotationProjection(now, DateTime(now.year, now.month, now.day + 6))) {
       if (d.routine != null) marks[d.day.weekday - 1] = '1';
     }
+    // The native side reads this at midnight without the app. A routine not
+    // done today is still due tomorrow, so tomorrow must not show as rest.
+    final next = fit.rotationNextSession;
+    if (next != null && next.day == DateTime(now.year, now.month, now.day)) {
+      marks[DateTime(now.year, now.month, now.day + 1).weekday - 1] = '1';
+    }
     return marks.join();
   }
 

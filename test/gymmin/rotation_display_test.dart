@@ -134,6 +134,25 @@ void main() {
       expect(want.join().split('').where((c) => c == '1').length, 3);
     });
 
+    test('while today\'s routine is pending, tomorrow is sent as planned', () {
+      rotation();
+      train(push, day(-2));
+      expect(fit.routinesOn(day(0)).single.id, pull.id);
+      expect(fit.rotationRestOn(day(1)), isTrue);
+      final marks = HomeWidgetBridge.plannedWeek(DateTime.now());
+      expect(marks[day(0).weekday - 1], '1');
+      expect(marks[day(1).weekday - 1], '1');
+    });
+
+    test('once today\'s routine is done, tomorrow\'s rest is sent as rest', () {
+      rotation();
+      train(push, day(-2));
+      train(pull, day(0));
+      final marks = HomeWidgetBridge.plannedWeek(DateTime.now());
+      expect(marks[day(0).weekday - 1], '1');
+      expect(marks[day(1).weekday - 1], '0');
+    });
+
     test('weekly-plan mode sends the current week as before', () {
       final a = routine('A');
       fit.assignRoutineToDay(DateTime.tuesday, a.id);
