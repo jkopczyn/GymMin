@@ -257,17 +257,14 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     final warmWeight = _floored(id, _plateBar(id) == null
         ? fromDisplayWeight(_roundTo(toDisplayWeight(first.weight * 0.5), plateStep))
         : _onPlates(id, first.weight * 0.5));
-    final floor = _minFloor(id);
     final out = <SessionSet>[];
     var w = 0;
     final hold = nextHoldSeconds(id, nth);
     for (final p in planned) {
       final warm = p.kind == SetKind.warmup;
       final b = warm || base.isEmpty ? first : base[(w++).clamp(0, base.length - 1)];
-      // A computed warm-up raised to the minimum is dropped once it reaches the working weight.
-      if (warm && floor != null && p.weightKg == null && warmWeight >= b.weight - ToolsState._loadTol) continue;
       final own = !warm && _drivesReps(id);
-      out.add(SessionSet(
+      final st = SessionSet(
         own ? b.reps : p.reps ?? (warm ? 10 : b.reps),
         own ? b.weight : p.weightKg ?? (warm ? warmWeight : b.weight),
         false,
@@ -275,7 +272,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         sec: !warm && hold != null ? hold : p.sec ?? b.sec,
         km: p.km ?? b.km,
         goal: own || warm || p.repsMax == null ? null : p.repsLabel,
-      ));
+      );
+      if (warm && p.weightKg == null) _autoWarm[st] = true;
+      out.add(st);
     }
     return out;
   }
@@ -284,7 +283,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       _withSides(id, _openingSetsRaw(id, count: count, planned: planned, nth: nth));
 
   List<SessionSet> _openingSetsRaw(String id, {int? count, List<PlannedSet>? planned, int nth = 0}) {
-    if (planned != null && planned.isNotEmpty) return _fromPlan(id, planned, nth);
+    if (planned != null && planned.isNotEmpty) return _dropHighWarmups(id, _fromPlan(id, planned, nth));
     final sets = _workingOpeners(id, count: count, nth: nth);
     if (!warmsUp(id) || isRepsOnly(id) || modeOf(id).isNotEmpty) return sets;
     return [..._warmupFor(sets, id), ...sets];
@@ -812,6 +811,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
             : _onPlates(e.id, st.weight * 0.9);
         st.weight = floor == null ? light : math.max(light, math.min(st.weight, floor));
       }
+      _dropHighWarmups(e.id, e.sets);
     }
   }
 
@@ -1976,6 +1976,22 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     return floor == null || kg >= floor ? kg : floor;
   }
 
+  /// Warm-up sets whose weight the app computed, as opposed to one typed
+  /// into a routine plan. Kept only while the session is in memory.
+  static final Expando<bool> _autoWarm = Expando('autoWarm');
+
+  /// When [id] has a minimum, removes computed warm-ups at or above the
+  /// heaviest working set in [sets]. Returns [sets].
+  List<SessionSet> _dropHighWarmups(String id, List<SessionSet> sets) {
+    if (_minFloor(id) == null) return sets;
+    final work = [for (final st in sets) if (st.kind != SetKind.warmup) st.weight];
+    if (work.isEmpty) return sets;
+    final top = work.reduce(math.max);
+    sets.removeWhere(
+        (st) => st.kind == SetKind.warmup && _autoWarm[st] == true && st.weight >= top - ToolsState._loadTol);
+    return sets;
+  }
+
   List<SessionSet> _warmupFor(List<SessionSet> sets, [String? id]) {
     if (sets.isEmpty) return const [];
     final floor = id == null ? null : _minFloor(id);
@@ -1992,7 +2008,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         if (floor != null && w >= target - 0.01) continue;
         out.add(SessionSet(spec.$2, w, false, kind: SetKind.warmup));
       }
-      return out;
+      return _markedAuto(out);
     }
     final warm = [
       for (final spec in _warmupSpec)
@@ -2005,14 +2021,21 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
           kind: SetKind.warmup,
         ),
     ];
-    if (floor == null) return warm;
+    if (floor == null) return _markedAuto(warm);
     final out = <SessionSet>[];
     for (final st in warm) {
       st.weight = math.max(st.weight, floor);
       if (st.weight >= target - 0.01 || out.any((o) => (o.weight - st.weight).abs() < 0.01)) continue;
       out.add(st);
     }
-    return out;
+    return _markedAuto(out);
+  }
+
+  List<SessionSet> _markedAuto(List<SessionSet> sets) {
+    for (final st in sets) {
+      _autoWarm[st] = true;
+    }
+    return sets;
   }
 
   bool hasWarmup(int exIdx) {
