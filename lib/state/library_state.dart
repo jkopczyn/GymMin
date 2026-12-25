@@ -361,7 +361,7 @@ mixin LibraryState on FitCore {
       final from = s.exercises[i];
       final j = s.exercises.indexWhere((e) => e.id == toId);
       if (j < 0) {
-        s.exercises[i] = LoggedExercise(to.id, to.name, to.primary, from.sets, incline: from.incline, kcal: from.kcal, planned: from.planned);
+        s.exercises[i] = LoggedExercise(to.id, to.name, to.primary, from.sets, incline: from.incline, kcal: from.kcal, planned: from.planned, plannedKg: from.plannedKg);
       } else {
         s.exercises[j].sets.addAll(from.sets);
         s.exercises.removeAt(i);

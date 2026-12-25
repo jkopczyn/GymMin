@@ -87,10 +87,19 @@ enum PrKind {
       };
 }
 
+/// How far in kg a set may be below its planned weight and still meet it,
+/// for rounding between kg and lb.
+const planWeightTol = 0.05;
+
+/// Whether [kg] is at least [planned], or for an [assisted] exercise, where
+/// less weight is harder, at most [planned].
+bool meetsPlannedWeight(double kg, double planned, {bool assisted = false}) =>
+    assisted ? kg <= planned + planWeightTol : kg >= planned - planWeightTol;
+
 typedef PersonalRecord = ({String id, String name, PrKind kind, double best, double oneRm});
 
 class LoggedExercise {
-  LoggedExercise(this.id, this.name, this.primary, this.sets, {this.incline, this.kcal, this.planned});
+  LoggedExercise(this.id, this.name, this.primary, this.sets, {this.incline, this.kcal, this.planned, this.plannedKg});
   final String id;
   final String name;
   final String primary;
@@ -103,21 +112,33 @@ class LoggedExercise {
   /// for free workouts and sessions saved before plans were kept.
   final List<int>? planned;
 
+  /// Weight in kg each planned set opened with; null for exercises without
+  /// weight and for plans saved before planned weights were kept.
+  final List<double>? plannedKg;
+
   List<LoggedSet> get workingSets => sets.where((s) => s.counts).toList();
 
-  /// Whether every planned set was done with at least its planned reps;
-  /// null when there was no plan.
-  bool? get metPlan => _planCheck(true);
+  /// Whether every planned set was done with at least its planned reps at
+  /// no less than its planned weight; null when there was no plan.
+  bool? get metPlan => meetsPlan();
+
+  /// [metPlan], with the weight comparison reversed for an [assisted] exercise.
+  bool? meetsPlan({bool assisted = false}) => _planCheck(true, assisted);
 
   /// Whether every planned set was done, whatever its reps; null when there
   /// was no plan.
   bool? get didPlan => _planCheck(false);
 
-  bool? _planCheck(bool reps) {
+  bool? _planCheck(bool reps, [bool assisted = false]) {
     final plan = planned;
     if (plan == null || plan.isEmpty) return null;
+    final kg = reps ? plannedKg : null;
+    bool heavyEnough(LoggedSet s, int i) =>
+        kg == null || i >= kg.length || meetsPlannedWeight(s.weight, kg[i], assisted: assisted);
     for (var i = 0; i < plan.length; i++) {
-      if (!sets.any((s) => s.counts && s.planIdx == i && (!reps || s.reps >= plan[i]))) return false;
+      if (!sets.any((s) => s.counts && s.planIdx == i && (!reps || (s.reps >= plan[i] && heavyEnough(s, i))))) {
+        return false;
+      }
     }
     return true;
   }
@@ -151,6 +172,7 @@ class LoggedExercise {
         if (incline != null) 'g': incline,
         if (kcal != null) 'kc': kcal,
         if (planned != null) 'pl': planned,
+        if (plannedKg != null) 'pk': plannedKg,
       };
   factory LoggedExercise.fromJson(Map<String, dynamic> j) => LoggedExercise(
         j['id'] as String,
@@ -160,6 +182,7 @@ class LoggedExercise {
         incline: (j['g'] as num?)?.toDouble(),
         kcal: (j['kc'] as num?)?.toInt(),
         planned: (j['pl'] as List?)?.map((e) => (e as num).toInt()).toList(),
+        plannedKg: (j['pk'] as List?)?.map((e) => (e as num).toDouble()).toList(),
       );
 }
 

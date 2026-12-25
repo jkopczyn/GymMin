@@ -66,7 +66,7 @@ class SessionSet {
 
 class SessionExercise {
   SessionExercise(this.id, this.name, this.primary, this.sets,
-      {this.linkedNext = false, this.jumpNext = false, this.swappedFrom, this.slot, this.planned});
+      {this.linkedNext = false, this.jumpNext = false, this.swappedFrom, this.slot, this.planned, this.plannedKg});
   final String id;
   final String name;
   final String primary;
@@ -78,6 +78,9 @@ class SessionExercise {
 
   /// Reps of each working set as planned when the routine session started.
   List<int>? planned;
+
+  /// Weight in kg of each working set as planned; null without weight.
+  List<double>? plannedKg;
 
   String get routineSlot => slot ?? swappedFrom ?? id;
 
@@ -93,6 +96,7 @@ class SessionExercise {
         if (swappedFrom != null) 'sw': swappedFrom,
         if (slot != null) 'sl': slot,
         if (planned != null) 'pl': planned,
+        if (plannedKg != null) 'pk': plannedKg,
       };
   factory SessionExercise.fromJson(Map<String, dynamic> j) => SessionExercise(
         j['id'] as String,
@@ -104,6 +108,7 @@ class SessionExercise {
         swappedFrom: j['sw'] as String?,
         slot: j['sl'] as String?,
         planned: (j['pl'] as List?)?.map((e) => (e as num).toInt()).toList(),
+        plannedKg: (j['pk'] as List?)?.map((e) => (e as num).toDouble()).toList(),
       );
 }
 
