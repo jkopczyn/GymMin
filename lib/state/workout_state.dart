@@ -383,7 +383,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   /// first working set's reps, and the most common weight of the working sets
   /// it counts (ties: the heavier, or for assisted exercises the lighter).
   /// Otherwise all are null.
-  ({bool? met, bool? did, List<int>? plan, List<double>? kg, List<double>? doneKg}) _planCheck(LoggedExercise e,
+  ({bool? met, bool? did, List<int>? plan, List<double?>? kg, List<double>? doneKg}) _planCheck(LoggedExercise e,
       [int nth = 0]) {
     if (e.planned != null) {
       return (
@@ -430,9 +430,10 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
 
   /// The weight [kg] planned the working sets at: the heaviest planned
   /// weight, or for assisted exercises the lightest; null without one.
-  double? _plannedLoad(String id, List<double>? kg) {
-    if (kg == null || kg.isEmpty) return null;
-    return isAssisted(id) ? kg.reduce(math.min) : kg.reduce(math.max);
+  double? _plannedLoad(String id, List<double?>? kg) {
+    final known = [...?kg?.nonNulls];
+    if (known.isEmpty) return null;
+    return isAssisted(id) ? known.reduce(math.min) : known.reduce(math.max);
   }
 
   bool _drivesSets(String id) => hasProgress(id) && progressRule(id).kind == ProgressKind.volume;
