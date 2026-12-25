@@ -609,14 +609,17 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
             move: NextMove.up,
           );
         }
-        // A miss against a planned weight holds or deloads from that weight.
+        // A miss against planned weights holds each planned set at its own
+        // reps and weight, or deloads each from its own weight.
         final planKg = met == false ? _plannedLoad(id, check.kg) : null;
         if (planKg != null) {
           final down = needsDeload(id);
-          final w = down ? deloadWeight(id, planKg) : planKg;
+          final kg = check.kg!;
+          double own(int i) => (i < kg.length ? kg[i] : null) ?? planKg;
+          double at(double w) => down ? deloadWeight(id, w) : w;
           return (
-            sets: [for (final _ in check.plan!) SessionSet(aim, w, false)],
-            weightKg: w,
+            sets: [for (final (i, r) in check.plan!.indexed) SessionSet(r, at(own(i)), false)],
+            weightKg: at(planKg),
             reps: aim,
             move: down ? NextMove.deload : NextMove.hold,
           );

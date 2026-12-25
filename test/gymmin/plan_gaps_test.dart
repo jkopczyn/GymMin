@@ -110,6 +110,47 @@ void main() {
     });
   });
 
+  /// A saved routine session with a stored plan of [plan] reps at [kg] lb
+  /// per set, done as [done] (reps, lb) in plan order.
+  void addPlanned(List<int> plan, List<double> kg, List<(int, double)> done, {int daysAgo = 1}) =>
+      fit.sessions.add(LoggedSession.fromJson({
+        'd': DateTime.now().subtract(Duration(days: daysAgo)).toIso8601String(),
+        'dur': 600,
+        'ex': [
+          {
+            'id': squat,
+            'n': 'Squat',
+            'p': 'quads',
+            's': [for (final (i, (r, w)) in done.indexed) {'r': r, 'w': lb(w), 'pi': i}],
+            'pl': plan,
+            'pk': [for (final w in kg) lb(w)],
+          }
+        ],
+        'r': routineId,
+      }));
+
+  group('AMRAP after a miss with different planned sets', () {
+    setUp(() {
+      fit.sessions.clear();
+      fit.setProgressRule(squat, const ProgressRule(kind: ProgressKind.amrap));
+      fit.setProgressRule(squat, const ProgressRule(kind: ProgressKind.amrap, fails: 3));
+    });
+
+    test('a hold keeps each planned set\'s own reps and weight', () {
+      addPlanned([5, 5, 5, 3, 3], [85, 85, 85, 90, 90], [(5, 85), (5, 85), (5, 85), (3, 80), (3, 90)]);
+      expect(fit.nextTarget(squat)!.move, NextMove.hold);
+      expect(nextOpens(), [(5, 85.0), (5, 85.0), (5, 85.0), (3, 90.0), (3, 90.0)]);
+    });
+
+    test('a deload lowers each planned set from its own weight', () {
+      for (var d = 3; d >= 1; d--) {
+        addPlanned([5, 5, 5, 3, 3], [85, 85, 85, 90, 90], [(5, 85), (5, 85), (5, 85), (3, 80), (3, 90)], daysAgo: d);
+      }
+      expect(fit.nextTarget(squat)!.move, NextMove.deload);
+      expect(nextOpens(), [(5, 75.0), (5, 75.0), (5, 75.0), (3, 80.0), (3, 80.0)]);
+    });
+  });
+
   group('continuing a saved workout', () {
     test('puts a missing planned set back at its planned weight', () {
       fit.startRoutine(routine());
