@@ -1799,7 +1799,10 @@ class SessionScreen extends StatelessWidget {
     if (exercise == null || ex.sets.isEmpty) return const SizedBox.shrink();
     final next = ex.sets[_plateSetIdx(ex)];
     final hint = fit.plateHint(exercise.equipment, next.weight, id: ex.id);
-    if (hint == null) return const SizedBox.shrink();
+    // No plate fits (at or below the bar, or too little over it): the bar.
+    if (hint == null && (!fit.barLoaded(exercise.equipment, id: ex.id) || next.weight <= 0)) {
+      return const SizedBox.shrink();
+    }
     final closest = fit.plateClosest(exercise.equipment, next.weight, id: ex.id);
 
     return Semantics(
@@ -1817,7 +1820,7 @@ class SessionScreen extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(t.platesPerSide(hint),
+                  Text(hint == null ? t.justTheBar : t.platesPerSide(hint),
                       key: const ValueKey('plates'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,

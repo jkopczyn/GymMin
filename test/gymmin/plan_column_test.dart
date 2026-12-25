@@ -206,6 +206,20 @@ void main() {
     await leave(tester);
   });
 
+  testWidgets('with no plate that fits, the plates line says just the bar and the closest load', (tester) async {
+    lastWeek();
+    await pumpSession(tester);
+    fit.setSessionWeight(0, 0, lb(47.5));
+    await settle(tester);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('plates'))).data, t.justTheBar);
+    expect(find.text(t.plateAchievable('45 lb')), findsOneWidget);
+    fit.setSessionWeight(0, 0, lb(45));
+    await settle(tester);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('plates'))).data, t.justTheBar);
+    expect(find.textContaining('45 lb'), findsNothing);
+    await leave(tester);
+  });
+
   testWidgets('the past-workout view shows the plan, the shortfall and a planned set not done', (tester) async {
     await tester.binding.setSurfaceSize(const Size(420, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
