@@ -1958,15 +1958,17 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
 
   /// The exercise's minimum in kg, resolved to the lightest weight at or
   /// above it that the place's plates or the weight stack can load, or null
-  /// when there is no minimum. Used as a floor for weights the app computes
-  /// downward or from percentages.
+  /// when there is no minimum or the equipment cannot reach it. Used as a
+  /// floor for weights the app computes downward or from percentages.
   double? _minFloor(String id) {
     final min = minimumKgFor(id);
     if (min == null || min <= 0 || isAssisted(id) || isRepsOnly(id) || modeOf(id).isNotEmpty) return null;
-    if (stackFor(id) != null) return snapToStack(id, min - 0.002, dir: 1);
+    // A minimum the equipment here cannot reach does not apply at this place.
+    final stack = stackFor(id);
+    if (stack != null) return stack.last < min - 0.001 ? null : snapToStack(id, min - 0.002, dir: 1);
     final bar = _plateBar(id);
     if (bar == null) return min;
-    return loadAboveKg(min - 2 * ToolsState._loadTol, bar) ?? min;
+    return loadAboveKg(min - 2 * ToolsState._loadTol, bar);
   }
 
   double _floored(String id, double kg) {

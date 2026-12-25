@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymmane/models/live_session.dart';
+import 'package:gymmane/models/progression.dart';
 import 'package:gymmane/models/workout.dart';
 import 'package:gymmane/services/local_store.dart';
 import 'package:gymmane/state/fit_state.dart';
@@ -256,6 +258,110 @@ void main() {
       expect(fit.usesFloorMin(dl), isFalse);
       expect(fit.minimumKgFor(dl), isNull);
       expect(fit.places.single.floorMin, isNull);
+    });
+  });
+
+  group('warm-ups against the final working sets', () {
+    List<double> warmOf(List<SessionSet> sets) => [for (final s in sets) if (s.kind == SetKind.warmup) shown(s.weight)];
+    List<double> workOf(List<SessionSet> sets) => [for (final s in sets) if (s.kind != SetKind.warmup) shown(s.weight)];
+
+    test('a typed routine working weight under the floored warm-up drops the warm-up', () {
+      homePlates();
+      fit.setExerciseMin(dl, 65);
+      logged(2, 100, [5]);
+      final r = fit.createRoutine('A');
+      fit.toggleRoutineExercise(r, dl);
+      fit.setPlannedSets(r, dl, [const PlannedSet(kind: SetKind.warmup), PlannedSet(weightKg: lb(60))]);
+      fit.startRoutine(fit.routines.single);
+      final sets = fit.session!.exercises.single.sets;
+      expect(workOf(sets), [60]);
+      expect(warmOf(sets), isEmpty);
+    });
+
+    test('a warm-up typed into the routine plan is kept', () {
+      homePlates();
+      fit.setExerciseMin(dl, 65);
+      logged(2, 100, [5]);
+      final r = fit.createRoutine('A');
+      fit.toggleRoutineExercise(r, dl);
+      fit.setPlannedSets(
+          r, dl, [PlannedSet(kind: SetKind.warmup, weightKg: lb(70)), PlannedSet(weightKg: lb(60))]);
+      fit.startRoutine(fit.routines.single);
+      expect(warmOf(fit.session!.exercises.single.sets), [70]);
+    });
+
+    test('a lighter week drops warm-ups that reach the remaining work', () {
+      homePlates();
+      fit.setExerciseMin(dl, 65);
+      fit.toggleAutoWarmup(dl);
+      fit.setProgressRule(dl, fit.progressRule(dl).copyWith(kind: ProgressKind.manual));
+      logged(2, 70, [5, 5, 5, 5]);
+      fit.sessionPicks
+        ..clear()
+        ..add(dl);
+      fit.startSession();
+      expect(warmOf(fit.session!.exercises.single.sets), [65]);
+      fit.saveAndExit();
+      fit.deloadEvery = 4;
+      fit.deloadFrom = DateTime.now().subtract(const Duration(days: 21));
+      expect(fit.deloadWeek, isTrue);
+      fit.sessionPicks
+        ..clear()
+        ..add(dl);
+      fit.startSession();
+      final sets = fit.session!.exercises.single.sets;
+      expect(workOf(sets), everyElement(65));
+      expect(warmOf(sets), isEmpty);
+    });
+
+    test('a lighter week with no minimum keeps today\'s warm-ups', () {
+      homePlates();
+      fit.toggleAutoWarmup(dl);
+      fit.setProgressRule(dl, fit.progressRule(dl).copyWith(kind: ProgressKind.manual));
+      logged(2, 70, [5, 5, 5, 5]);
+      fit.deloadEvery = 4;
+      fit.deloadFrom = DateTime.now().subtract(const Duration(days: 21));
+      fit.sessionPicks
+        ..clear()
+        ..add(dl);
+      fit.startSession();
+      final sets = fit.session!.exercises.single.sets;
+      expect(workOf(sets), everyElement(60));
+      expect(warmOf(sets), [45, 55]);
+    });
+  });
+
+  group('a minimum the equipment cannot reach', () {
+    test('plates that cannot reach it behave as if there were no minimum', () {
+      fit.setUnits('kg');
+      place = fit.addPlace('Home', equipment: {'Barbell'});
+      fit.setActivePlace(place);
+      fit.setPlaceBar(place, 20);
+      fit.setPlatePairs(place, 10, 1);
+      List<double> opener() {
+        fit.sessionPicks
+          ..clear()
+          ..add(dl);
+        fit.startSession();
+        final out = [for (final s in fit.session!.exercises.single.sets) s.weight];
+        fit.saveAndExit();
+        return out;
+      }
+
+      final none = (opener(), warmupsFor(dl, 40), fit.deloadWeight(dl, 40));
+      fit.setExerciseMin(dl, 60);
+      expect(fit.minimumKgFor(dl), 60);
+      expect(opener(), none.$1);
+      expect(warmupsFor(dl, 40), none.$2);
+      expect(fit.deloadWeight(dl, 40), none.$3);
+    });
+
+    test('a stack that cannot reach it behaves as if there were no minimum', () {
+      final m = fit.allExercises.firstWhere((e) => e.equipment == 'Machine' && !fit.isAssisted(e.id)).id;
+      fit.setWeightStack(m, [lb(10), lb(20), lb(30), lb(40), lb(50), lb(60)]);
+      fit.setExerciseMin(m, 70);
+      expect(warmupsFor(m, 60), [20, 40, 50]);
+      expect(shown(fit.deloadWeight(m, lb(60))), 50);
     });
   });
 }
