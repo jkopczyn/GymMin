@@ -8865,4 +8865,23 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get viewWorkout => 'View workout';
+
+  @override
+  String get exerciseMinimum => 'Minimum weight';
+
+  @override
+  String get exerciseMinimumUseFloor => 'Tap to use the floor minimum';
+
+  @override
+  String get exerciseMinimumFloor => 'Floor minimum · tap to reset';
+
+  @override
+  String get exerciseMinimumFloorUnset => 'Floor minimum, not set here · tap to reset';
+
+  @override
+  String get floorMinimum => 'FLOOR MINIMUM';
+
+  @override
+  String get floorMinimumHint =>
+      'Lightest load that puts a lift from the floor, such as a deadlift, at the right height';
 }
