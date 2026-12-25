@@ -1970,7 +1970,7 @@ class SessionScreen extends StatelessWidget {
                   const SizedBox(height: 18),
                   SetNoteField(
                     initial: live?.note ?? '',
-                    last: fit.previousSet(fit.session?.exercises[exIdx].id ?? '', j)?.note,
+                    last: fit.previousSet(fit.session?.exercises[exIdx].id ?? '', j, exIdx: exIdx)?.note,
                     onChanged: (v) => fit.setSetNote(exIdx, j, v),
                   ),
                   const SizedBox(height: 18),

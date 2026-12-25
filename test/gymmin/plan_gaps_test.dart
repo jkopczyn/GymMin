@@ -151,6 +151,20 @@ void main() {
     });
   });
 
+  test('the note suggestion for working set 1 comes from last week\'s working set 1', () {
+    fit.sessions
+      ..clear()
+      ..add(LoggedSession(DateTime.now().subtract(const Duration(days: 1)), 600, [
+        LoggedExercise(squat, 'x', 'quads', [
+          LoggedSet(5, lb(45), kind: SetKind.warmup, note: 'warm-up note'),
+          for (var i = 0; i < 5; i++) LoggedSet(5, lb(80), planIdx: i, note: i == 0 ? 'first set note' : ''),
+        ], planned: [5, 5, 5, 5, 5], plannedKg: [for (var i = 0; i < 5; i++) lb(80)]),
+      ], routineId: routineId));
+    fit.startRoutine(routine());
+    expect(fit.session!.exercises.single.sets.first.kind, isNot(SetKind.warmup));
+    expect(fit.previousSet(squat, 0, exIdx: 0)?.note, 'first set note');
+  });
+
   group('continuing a saved workout', () {
     test('puts a missing planned set back at its planned weight', () {
       fit.startRoutine(routine());

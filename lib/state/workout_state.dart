@@ -1085,7 +1085,16 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         nowPlanned: e.planned?.isNotEmpty ?? false, lastPlanned: last?.planned?.isNotEmpty ?? false);
   }
 
-  LoggedSet? previousSet(String exId, int setIdx) {
+  /// The set of the last session that row [setIdx] compares with: the
+  /// aligned one for session exercise [exIdx] (else the first session
+  /// exercise with [exId]), or by row index with no live session.
+  LoggedSet? previousSet(String exId, int setIdx, {int? exIdx}) {
+    final s = session;
+    final i = s == null || s.complete ? -1 : exIdx ?? s.exercises.indexWhere((e) => e.id == exId);
+    if (s != null && i >= 0 && i < s.exercises.length && s.exercises[i].id == exId) {
+      final aligned = lastSetsAligned(s.exercises[i]);
+      return setIdx >= 0 && setIdx < aligned.length ? aligned[setIdx] : null;
+    }
     final last = lastSetsFor(exId);
     return setIdx >= 0 && setIdx < last.length ? last[setIdx] : null;
   }
