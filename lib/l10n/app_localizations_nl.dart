@@ -8878,4 +8878,13 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get viewWorkout => 'View workout';
+
+  @override
+  String get planCol => 'PLAN';
+
+  @override
+  String get belowPlan => 'Below plan';
+
+  @override
+  String get planNotDone => 'Not done';
 }

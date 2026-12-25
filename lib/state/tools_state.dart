@@ -346,6 +346,16 @@ mixin ToolsState on FitCore {
         .join(' · ');
   }
 
+  /// The heaviest total the plates can load below [weightKg], in display
+  /// units, when [plateHint] cannot load it exactly; otherwise null.
+  double? plateClosest(String equipment, double weightKg, {String id = ''}) {
+    if (plateHint(equipment, weightKg, id: id) == null) return null;
+    final bar = barFor(id, equipment: equipment);
+    final target = _roundWeight(toDisplayWeight(weightKg));
+    final loadable = loadableTotal(target, bar);
+    return loadable < target - 0.01 ? loadable : null;
+  }
+
   List<({String pct, int reps, double weight})> get warmupSets {
     const spec = [(40, 10), (60, 5), (80, 3), (90, 1)];
     final step = isLb ? 5.0 : 2.5;

@@ -1083,8 +1083,11 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   void copyPreviousSet(int exIdx, int setIdx) {
     final s = session;
     if (s == null || exIdx < 0 || exIdx >= s.exercises.length) return;
-    final sets = s.exercises[exIdx].sets;
-    final prev = previousSet(s.exercises[exIdx].id, setIdx);
+    final e = s.exercises[exIdx];
+    final sets = e.sets;
+    // The set the comparison shows for this row.
+    final aligned = alignLastSets(sets, lastSetsFor(e.id, nthInSession(e)));
+    final prev = setIdx >= 0 && setIdx < aligned.length ? aligned[setIdx] : null;
     if (prev == null || setIdx >= sets.length) return;
     final st = sets[setIdx];
     if (st.repsR != null) {

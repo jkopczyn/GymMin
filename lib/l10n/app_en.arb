@@ -3078,5 +3078,8 @@
   "nutritionCopyAll": "The whole day",
   "nutritionCopyAllHint": "Also your workout, weight and health data",
   "basedOnGymMane": "Based on GymMane by InlitX",
-  "viewWorkout": "View workout"
+  "viewWorkout": "View workout",
+  "planCol": "PLAN",
+  "belowPlan": "Below plan",
+  "planNotDone": "Not done"
 }

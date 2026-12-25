@@ -138,3 +138,6 @@ basedOnGymMane
 rotationNextOn
 rotationNextToday
 viewWorkout
+planCol
+belowPlan
+planNotDone
