@@ -6,6 +6,7 @@ class GymPlace {
     this.plates = const {},
     this.bar,
     this.dumbbells = const [],
+    this.floorMin,
   });
 
   final String id;
@@ -15,6 +16,10 @@ class GymPlace {
   final double? bar;
   final List<double> dumbbells;
 
+  /// The lightest load, in kg, at which a lift from the floor sits at the
+  /// right height. Null when not set.
+  final double? floorMin;
+
   GymPlace copyWith({
     String? name,
     Set<String>? equipment,
@@ -22,6 +27,8 @@ class GymPlace {
     double? bar,
     bool clearBar = false,
     List<double>? dumbbells,
+    double? floorMin,
+    bool clearFloorMin = false,
   }) =>
       GymPlace(
         id: id,
@@ -30,6 +37,7 @@ class GymPlace {
         plates: plates ?? this.plates,
         bar: clearBar ? null : (bar ?? this.bar),
         dumbbells: dumbbells ?? this.dumbbells,
+        floorMin: clearFloorMin ? null : (floorMin ?? this.floorMin),
       );
 
   Map<String, dynamic> toJson() => {
@@ -39,6 +47,7 @@ class GymPlace {
         if (plates.isNotEmpty) 'p': plates.map((k, v) => MapEntry(k.toString(), v)),
         if (bar != null) 'b': bar,
         if (dumbbells.isNotEmpty) 'db': dumbbells,
+        if (floorMin != null) 'fm': floorMin,
       };
 
   factory GymPlace.fromJson(Map<String, dynamic> j) => GymPlace(
@@ -49,5 +58,6 @@ class GymPlace {
             .map((k, v) => MapEntry(double.parse(k as String), (v as num).toInt())),
         bar: (j['b'] as num?)?.toDouble(),
         dumbbells: [for (final v in (j['db'] as List?) ?? const []) (v as num).toDouble()]..sort(),
+        floorMin: (j['fm'] as num?)?.toDouble(),
       );
 }

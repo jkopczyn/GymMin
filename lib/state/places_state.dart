@@ -101,6 +101,9 @@ mixin PlacesState on FitCore, LibraryState {
   double? get placeBarKg => activePlace?.bar;
 
   @override
+  double? get placeFloorMinKg => activePlace?.floorMin;
+
+  @override
   List<double>? dumbbellStockFor(String id) {
     final owned = activePlace?.dumbbells;
     if (owned == null || owned.isEmpty || exerciseById(id)?.equipment != 'Dumbbell' || isAssisted(id)) return null;
@@ -161,6 +164,17 @@ mixin PlacesState on FitCore, LibraryState {
     final i = places.indexWhere((p) => p.id == placeId);
     if (i < 0) return;
     places[i] = places[i].copyWith(bar: _round3(kg.clamp(1, 60)));
+    _persist();
+    notifyListeners();
+  }
+
+  /// Sets the place's floor minimum in kg, or clears it when [kg] is null or not above zero.
+  void setPlaceFloorMin(String placeId, double? kg) {
+    final i = places.indexWhere((p) => p.id == placeId);
+    if (i < 0) return;
+    places[i] = kg == null || kg <= 0
+        ? places[i].copyWith(clearFloorMin: true)
+        : places[i].copyWith(floorMin: _round3(kg.clamp(1, 500).toDouble()));
     _persist();
     notifyListeners();
   }

@@ -254,15 +254,18 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       ];
     }
     final first = base.isEmpty ? SessionSet(10, 0, false) : base.first;
-    final warmWeight = _plateBar(id) == null
+    final warmWeight = _floored(id, _plateBar(id) == null
         ? fromDisplayWeight(_roundTo(toDisplayWeight(first.weight * 0.5), plateStep))
-        : _onPlates(id, first.weight * 0.5);
+        : _onPlates(id, first.weight * 0.5));
+    final floor = _minFloor(id);
     final out = <SessionSet>[];
     var w = 0;
     final hold = nextHoldSeconds(id, nth);
     for (final p in planned) {
       final warm = p.kind == SetKind.warmup;
       final b = warm || base.isEmpty ? first : base[(w++).clamp(0, base.length - 1)];
+      // A computed warm-up raised to the minimum is dropped once it reaches the working weight.
+      if (warm && floor != null && p.weightKg == null && warmWeight >= b.weight - ToolsState._loadTol) continue;
       final own = !warm && _drivesReps(id);
       out.add(SessionSet(
         own ? b.reps : p.reps ?? (warm ? 10 : b.reps),
@@ -364,7 +367,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       final plan = hasProgress(id) ? _nextPlan(id, nth) : null;
       base = plan?.sets ?? last.map((l) => SessionSet(l.reps, _reusedLoad(id, l.weight), false)).toList();
     } else {
-      final w = isRepsOnly(id) ? 0.0 : _onPlates(id, 20.0);
+      final w = isRepsOnly(id) ? 0.0 : _floored(id, _onPlates(id, 20.0));
       base = [for (var i = 0; i < kDefaultRoutineSets; i++) SessionSet(10, w, false)];
     }
     if (count == null || count == base.length || _drivesSets(id)) return base;
@@ -479,7 +482,15 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   bool needsDeload(String id) =>
       hasProgress(id) && modeOf(id).isEmpty && !isRepsOnly(id) && stallStreak(id) >= progressRule(id).fails;
 
+  /// The deload from [from], never under the exercise's minimum unless
+  /// [from] is already under it, in which case [from] is kept.
   double deloadWeight(String id, double from) {
+    final v = _deloadWeightRaw(id, from);
+    final floor = _minFloor(id);
+    return floor == null ? v : math.max(v, math.min(from, floor));
+  }
+
+  double _deloadWeightRaw(String id, double from) {
     final step = progressStep[id] ?? fromDisplayWeight(weightStep);
     if (stackFor(id) != null) {
       if (isAssisted(id)) return snapToStack(id, from, dir: 1);
@@ -793,11 +804,13 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       final drop = working.sublist(keep).toSet();
       e.sets.removeWhere(drop.contains);
       if (modeOf(e.id).isNotEmpty || isRepsOnly(e.id)) continue;
+      final floor = _minFloor(e.id);
       for (final st in e.sets) {
         if (st.kind == SetKind.warmup || st.weight <= 0) continue;
-        st.weight = _plateBar(e.id) == null
+        final light = _plateBar(e.id) == null
             ? fromDisplayWeight(_roundTo(toDisplayWeight(st.weight * 0.9), plateStep))
             : _onPlates(e.id, st.weight * 0.9);
+        st.weight = floor == null ? light : math.max(light, math.min(st.weight, floor));
       }
     }
   }
@@ -1943,8 +1956,27 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     return above != null && above <= from + 2 * step + ToolsState._loadTol ? above : down;
   }
 
+  /// The exercise's minimum in kg, resolved to the lightest weight at or
+  /// above it that the place's plates or the weight stack can load, or null
+  /// when there is no minimum. Used as a floor for weights the app computes
+  /// downward or from percentages.
+  double? _minFloor(String id) {
+    final min = minimumKgFor(id);
+    if (min == null || min <= 0 || isAssisted(id) || isRepsOnly(id) || modeOf(id).isNotEmpty) return null;
+    if (stackFor(id) != null) return snapToStack(id, min - 0.002, dir: 1);
+    final bar = _plateBar(id);
+    if (bar == null) return min;
+    return loadAboveKg(min - 2 * ToolsState._loadTol, bar) ?? min;
+  }
+
+  double _floored(String id, double kg) {
+    final floor = _minFloor(id);
+    return floor == null || kg >= floor ? kg : floor;
+  }
+
   List<SessionSet> _warmupFor(List<SessionSet> sets, [String? id]) {
     if (sets.isEmpty) return const [];
+    final floor = id == null ? null : _minFloor(id);
     final target = sets.map((st) => st.weight).reduce(math.max);
     if (target <= 0) {
       final reps = sets.map((st) => st.reps).reduce(math.max);
@@ -1953,13 +1985,14 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     if (id != null && _plateBar(id) != null) {
       final out = <SessionSet>[];
       for (final spec in _warmupSpec) {
-        final w = _onPlates(id, target * spec.$1);
+        final w = _floored(id, _onPlates(id, target * spec.$1));
         if (w > target + 0.01 || out.any((st) => (st.weight - w).abs() < 0.01)) continue;
+        if (floor != null && w >= target - 0.01) continue;
         out.add(SessionSet(spec.$2, w, false, kind: SetKind.warmup));
       }
       return out;
     }
-    return [
+    final warm = [
       for (final spec in _warmupSpec)
         SessionSet(
           spec.$2,
@@ -1970,6 +2003,14 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
           kind: SetKind.warmup,
         ),
     ];
+    if (floor == null) return warm;
+    final out = <SessionSet>[];
+    for (final st in warm) {
+      st.weight = math.max(st.weight, floor);
+      if (st.weight >= target - 0.01 || out.any((o) => (o.weight - st.weight).abs() < 0.01)) continue;
+      out.add(st);
+    }
+    return out;
   }
 
   bool hasWarmup(int exIdx) {
