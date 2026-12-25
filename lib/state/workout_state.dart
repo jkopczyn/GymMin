@@ -763,7 +763,10 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       kg.add(st.weight);
     }
     e.planned = plan;
-    e.plannedKg = isRepsOnly(e.id) ? null : kg;
+    // With no history and no planned weight the opening weight is a guess too.
+    final weightGuessed = lastLoggedFor(e.id) == null &&
+        !(routinePlan?.any((p) => p.kind != SetKind.warmup && p.weightKg != null) ?? false);
+    e.plannedKg = isRepsOnly(e.id) || weightGuessed ? null : kg;
   }
 
   void _enterSession(WorkoutSession s) {

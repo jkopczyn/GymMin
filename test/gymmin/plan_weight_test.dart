@@ -304,6 +304,22 @@ void main() {
     });
   });
 
+  test('a first session with planned reps keeps no planned weights, so typed weights count', () {
+    fit.sessions.clear();
+    routine().plan[squat] = [for (var i = 0; i < 5; i++) const PlannedSet(reps: 5)];
+    fit.startRoutine(routine());
+    expect(fit.session!.exercises.single.planned, isNotEmpty);
+    expect(fit.session!.exercises.single.plannedKg, isNull);
+    for (final (i, w) in <double>[85, 85, 85, 85, 80].indexed) {
+      fit.setSessionWeight(0, workingIndex(i), lb(w));
+    }
+    for (var i = 0; i < 5; i++) {
+      fit.toggleSet(0, workingIndex(i));
+    }
+    fit.finishSession();
+    expect(nextOpens(), nBy(5, 90));
+  });
+
   test('a reps-only exercise keeps no planned weights', () {
     fit.repsOnly.add(squat);
     fit.startRoutine(routine());
