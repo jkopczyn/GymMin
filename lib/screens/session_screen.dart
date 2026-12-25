@@ -363,7 +363,7 @@ class SessionScreen extends StatelessWidget {
     final repsOnly = fit.isRepsOnly(ex.id);
     final nth = fit.nthInSession(ex);
     final done = ex.sets.isNotEmpty && ex.sets.every((st) => st.done);
-    final prev = alignLastSets(ex.sets, fit.lastSetsFor(ex.id, nth));
+    final prev = fit.lastSetsAligned(ex);
     final plan = ex.planned?.isNotEmpty ?? false;
     final plates = repsOnly || mode.isNotEmpty || done ? -1 : _plateSetIdx(ex);
     final linkedIn = i > 0 && s.exercises[i - 1].linkedNext;

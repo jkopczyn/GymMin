@@ -1078,6 +1078,13 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     startHold(exIdx, setIdx);
   }
 
+  /// For each set of [e], the set of its last session it compares with.
+  List<LoggedSet?> lastSetsAligned(SessionExercise e) {
+    final last = lastLoggedFor(e.id, nthInSession(e));
+    return alignLastSets(e.sets, last?.sets ?? const [],
+        nowPlanned: e.planned?.isNotEmpty ?? false, lastPlanned: last?.planned?.isNotEmpty ?? false);
+  }
+
   LoggedSet? previousSet(String exId, int setIdx) {
     final last = lastSetsFor(exId);
     return setIdx >= 0 && setIdx < last.length ? last[setIdx] : null;
@@ -1089,7 +1096,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     final e = s.exercises[exIdx];
     final sets = e.sets;
     // The set the comparison shows for this row.
-    final aligned = alignLastSets(sets, lastSetsFor(e.id, nthInSession(e)));
+    final aligned = lastSetsAligned(e);
     final prev = setIdx >= 0 && setIdx < aligned.length ? aligned[setIdx] : null;
     if (prev == null || setIdx >= sets.length) return;
     final st = sets[setIdx];

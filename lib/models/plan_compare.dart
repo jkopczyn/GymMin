@@ -3,15 +3,16 @@ import 'workout.dart';
 
 /// For each set of [now], the set of [last] it compares with, or null.
 ///
-/// Warm-ups compare with warm-ups in order. When both sessions store plan
-/// positions, a planned set compares with the set done for the same planned
-/// set, and a set added beyond the plan compares with the sets added beyond
-/// the plan last time, in order. Otherwise working sets compare in order among
-/// working sets.
-List<LoggedSet?> alignLastSets(List<SessionSet> now, List<LoggedSet> last) {
+/// Warm-ups compare with warm-ups in order. When both sessions stored a plan
+/// ([nowPlanned], [lastPlanned]), a planned set compares with the set done
+/// for the same planned set, and a set added beyond the plan compares with
+/// the sets added beyond the plan last time, in order. Otherwise working sets
+/// compare in order among working sets.
+List<LoggedSet?> alignLastSets(List<SessionSet> now, List<LoggedSet> last,
+    {required bool nowPlanned, required bool lastPlanned}) {
   final lastWarm = [for (final l in last) if (!l.counts) l];
   final lastWork = [for (final l in last) if (l.counts) l];
-  final byPlan = now.any((s) => s.counts && s.planIdx != null) && lastWork.any((l) => l.planIdx != null);
+  final byPlan = nowPlanned && lastPlanned;
   final lastExtra = [for (final l in lastWork) if (l.planIdx == null) l];
   var warm = 0, work = 0, extra = 0;
   return [

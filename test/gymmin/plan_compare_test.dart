@@ -15,11 +15,24 @@ void main() {
   LoggedSet lWarm(double w) => LoggedSet(5, w, kind: SetKind.warmup);
   LoggedSet lWork(double w, [int? pi]) => LoggedSet(5, w, planIdx: pi);
 
+  // Plan flags as the state passes them: whether each side stored a plan.
+  List<LoggedSet?> align(List<SessionSet> now, List<LoggedSet> last) => alignLastSets(now, last,
+      nowPlanned: now.any((s) => s.planIdx != null), lastPlanned: last.any((l) => l.planIdx != null));
+
   group('alignLastSets', () {
+    test('a stored plan with every planned set skipped: the extra set is not planned set 1', () {
+      final last = [lWork(60)];
+      final now = [work(85, 0), work(85, 1), work(85)];
+      final got = alignLastSets(now, last, nowPlanned: true, lastPlanned: true);
+      expect(got[0], isNull);
+      expect(got[1], isNull);
+      expect(got[2]!.weight, 60);
+    });
+
     test('last week without its warm-up: working set 1 compares with working set 1', () {
       final last = [for (var i = 0; i < 5; i++) lWork(80.0 + i, i)];
       final now = [warm(20), for (var i = 0; i < 5; i++) work(85, i)];
-      final got = alignLastSets(now, last);
+      final got = align(now, last);
       expect(got.first, isNull);
       expect([for (final s in got.skip(1)) s!.weight], [80, 81, 82, 83, 84]);
     });
@@ -27,7 +40,7 @@ void main() {
     test('warm-ups compare with warm-ups in order', () {
       final last = [lWarm(20), lWarm(30), lWork(80, 0)];
       final now = [warm(21), warm(31), warm(41), work(85, 0)];
-      final got = alignLastSets(now, last);
+      final got = align(now, last);
       expect(got[0]!.weight, 20);
       expect(got[1]!.weight, 30);
       expect(got[2], isNull);
@@ -37,7 +50,7 @@ void main() {
     test('an extra set with no counterpart shows no comparison', () {
       final last = [lWarm(20), for (var i = 0; i < 5; i++) lWork(80.0 + i, i)];
       final now = [for (var i = 0; i < 5; i++) work(85, i), work(85)];
-      final got = alignLastSets(now, last);
+      final got = align(now, last);
       expect([for (final s in got.take(5)) s!.weight], [80, 81, 82, 83, 84]);
       expect(got[5], isNull);
     });
@@ -45,7 +58,7 @@ void main() {
     test('planned sets match by plan position, extras match extras', () {
       final last = [lWork(80, 1), lWork(70, 0), lWork(60)];
       final now = [work(85, 0), work(85, 1), work(85), work(85)];
-      final got = alignLastSets(now, last);
+      final got = align(now, last);
       expect(got[0]!.weight, 70);
       expect(got[1]!.weight, 80);
       expect(got[2]!.weight, 60);
@@ -55,7 +68,7 @@ void main() {
     test('without stored plan positions, by order among working sets', () {
       final last = [lWarm(20), lWork(80), lWork(81)];
       final now = [work(85, 0), work(85, 1), work(85, 2)];
-      final got = alignLastSets(now, last);
+      final got = align(now, last);
       expect(got[0]!.weight, 80);
       expect(got[1]!.weight, 81);
       expect(got[2], isNull);
