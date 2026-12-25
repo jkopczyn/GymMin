@@ -609,6 +609,18 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
             move: NextMove.up,
           );
         }
+        // A miss against a planned weight holds or deloads from that weight.
+        final planKg = met == false ? _plannedLoad(id, check.kg) : null;
+        if (planKg != null) {
+          final down = needsDeload(id);
+          final w = down ? deloadWeight(id, planKg) : planKg;
+          return (
+            sets: [for (final _ in check.plan!) SessionSet(aim, w, false)],
+            weightKg: w,
+            reps: aim,
+            move: down ? NextMove.deload : NextMove.hold,
+          );
+        }
         if (needsDeload(id)) return deload(aim);
         return (sets: shaped((_) => aim, (w) => w), weightKg: load, reps: aim, move: NextMove.hold);
       case ProgressKind.manual:
@@ -755,19 +767,21 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       e.plannedKg = null;
       return;
     }
+    // With no history a set's opening weight is a guess unless the routine
+    // plan gave it.
+    final fresh = lastLoggedFor(e.id) == null;
+    final given = [for (final p in routinePlan ?? const <PlannedSet>[]) if (p.kind != SetKind.warmup) p.weightKg];
     final plan = <int>[];
-    final kg = <double>[];
+    final kg = <double?>[];
     for (final st in e.sets) {
       if (!st.counts) continue;
-      st.planIdx = plan.length;
+      final i = plan.length;
+      st.planIdx = i;
       plan.add(st.weakReps);
-      kg.add(st.weight);
+      kg.add(!fresh || (i < given.length && given[i] != null && !_drivesReps(e.id)) ? st.weight : null);
     }
     e.planned = plan;
-    // With no history and no planned weight the opening weight is a guess too.
-    final weightGuessed = lastLoggedFor(e.id) == null &&
-        !(routinePlan?.any((p) => p.kind != SetKind.warmup && p.weightKg != null) ?? false);
-    e.plannedKg = isRepsOnly(e.id) || weightGuessed ? null : kg;
+    e.plannedKg = isRepsOnly(e.id) || kg.every((w) => w == null) ? null : kg;
   }
 
   void _enterSession(WorkoutSession s) {
@@ -2776,12 +2790,14 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   }
 
   /// [sets] of a saved [e] with each planned set that was not saved put back
-  /// unticked in plan order, at the planned reps and the working weight.
+  /// unticked in plan order, at the planned reps and the planned weight, or
+  /// without one the working weight.
   List<SessionSet> _withUnticked(LoggedExercise e, List<SessionSet> sets) {
     final plan = e.planned ?? const <int>[];
     final have = {for (final st in sets) if (st.counts) ?st.planIdx};
     final work = [for (final st in sets) if (st.counts) st.weight];
     final weight = work.isEmpty ? 0.0 : isAssisted(e.id) ? work.reduce(math.min) : work.reduce(math.max);
+    final kg = e.plannedKg;
     for (var i = 0; i < plan.length; i++) {
       if (have.contains(i)) continue;
       var at = sets.lastIndexWhere((st) => st.counts && st.planIdx != null && st.planIdx! < i) + 1;
@@ -2789,7 +2805,8 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         final next = sets.indexWhere((st) => st.counts);
         at = next < 0 ? sets.length : next;
       }
-      sets.insert(at, SessionSet(plan[i], weight, false, planIdx: i, repsR: isSidedReps(e.id) ? plan[i] : null));
+      final w = (kg != null && i < kg.length ? kg[i] : null) ?? weight;
+      sets.insert(at, SessionSet(plan[i], w, false, planIdx: i, repsR: isSidedReps(e.id) ? plan[i] : null));
     }
     return sets;
   }
