@@ -165,6 +165,11 @@ void main() {
     expect(fit.previousSet(squat, 0, exIdx: 0)?.note, 'first set note');
   });
 
+  test('a planned weight of 0 is shown, not hidden', () {
+    expect(fit.plannedSetLabel(5, 0, id: squat), fit.loggedSetLabel(LoggedSet(5, 0), id: squat));
+    expect(fit.plannedSetLabel(5, null, id: squat), '×5');
+  });
+
   group('continuing a saved workout', () {
     test('puts a missing planned set back at its planned weight', () {
       fit.startRoutine(routine());

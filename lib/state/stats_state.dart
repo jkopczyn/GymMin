@@ -1296,7 +1296,7 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
 
   /// A planned set as a logged set label, or reps only without a weight.
   String plannedSetLabel(int reps, double? kg, {String? id}) =>
-      kg == null || kg <= 0 ? '×$reps' : loggedSetLabel(LoggedSet(reps, kg), id: id);
+      kg == null ? '×$reps' : loggedSetLabel(LoggedSet(reps, kg), id: id);
 
   String loggedSetLabel(LoggedSet s, {String? id}) {
     final km = s.km ?? 0;
