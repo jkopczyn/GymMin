@@ -8,6 +8,7 @@ import '../gymmin.dart';
 import '../l10n/l10n.dart';
 import '../models/exercise.dart';
 import '../models/live_session.dart';
+import '../models/plan_compare.dart';
 import '../models/workout.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
@@ -174,8 +175,8 @@ class SessionScreen extends StatelessWidget {
                 for (int j = 0; j < (ex?.sets.length ?? 0); j++) ...[
                   _swipeSet(context, gc, exIdx, j, ex!.sets[j], locked,
                       _setRow(gc, exIdx, j, ex.sets[j], repsOnly, locked)),
+                  if (!repsOnly && mode.isEmpty && j == _plateSetIdx(ex)) _guard(locked, _plateRow(context, gc, ex)),
                 ],
-                if (!repsOnly && mode.isEmpty && ex != null) _guard(locked, _plateRow(context, gc, ex)),
                 const SizedBox(height: 10),
                 _guard(
                   locked,
@@ -361,10 +362,12 @@ class SessionScreen extends StatelessWidget {
     final mode = fit.modeOf(ex.id);
     final repsOnly = fit.isRepsOnly(ex.id);
     final nth = fit.nthInSession(ex);
-    final prev = fit.lastSetsFor(ex.id, nth);
+    final done = ex.sets.isNotEmpty && ex.sets.every((st) => st.done);
+    final prev = fit.lastSetsAligned(ex);
+    final plan = ex.planned?.isNotEmpty ?? false;
+    final plates = repsOnly || mode.isNotEmpty || done ? -1 : _plateSetIdx(ex);
     final linkedIn = i > 0 && s.exercises[i - 1].linkedNext;
     final linked = linkedIn || (ex.linkedNext && i < s.exercises.length - 1);
-    final done = ex.sets.isNotEmpty && ex.sets.every((st) => st.done);
     return Container(
       padding: const EdgeInsets.fromLTRB(6, 12, 6, 8),
       decoration: BoxDecoration(
@@ -451,11 +454,14 @@ class SessionScreen extends StatelessWidget {
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-            child: _setsHeader(gc, mode, repsOnly, fit.isEachSide(ex.id) || fit.isSidedReps(ex.id), list: true, exId: ex.id),
+            child: _setsHeader(gc, mode, repsOnly, fit.isEachSide(ex.id) || fit.isSidedReps(ex.id),
+                list: true, exId: ex.id, plan: plan),
           ),
-          for (var j = 0; j < ex.sets.length; j++)
+          for (var j = 0; j < ex.sets.length; j++) ...[
             _swipeSet(context, gc, i, j, ex.sets[j], locked,
-                _setRow(gc, i, j, ex.sets[j], repsOnly, locked, list: true, prev: j < prev.length ? prev[j] : null)),
+                _setRow(gc, i, j, ex.sets[j], repsOnly, locked, list: true, prev: prev[j], plan: plan)),
+            if (j == plates) _guard(locked, _plateRow(context, gc, ex, list: true)),
+          ],
           const SizedBox(height: 6),
           _guard(
             locked,
@@ -641,6 +647,7 @@ class SessionScreen extends StatelessWidget {
   Widget _prevCell(GymColors gc, int exIdx, int j, LoggedSet? prev, bool locked) {
     final text = Text(
       prev == null ? '—' : _prevLabel(prev, exIdx),
+      key: ValueKey('prev-$exIdx-$j'),
       maxLines: 1,
       textAlign: TextAlign.center,
       style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.textTertiary),
@@ -672,11 +679,46 @@ class SessionScreen extends StatelessWidget {
                   Icon(PhosphorIconsBold.arrowBendDownRight, size: 10, color: gc.textSecondary),
                   const SizedBox(width: 3),
                   Text(_prevLabel(prev, exIdx),
+                      key: ValueKey('prev-$exIdx-$j'),
                       maxLines: 1, style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.textSecondary)),
                 ]),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  /// The planned reps and weight of a working set, in the style of the
+  /// last-workout value, with a small mark when what is entered falls short.
+  Widget _planCell(GymColors gc, int exIdx, int j, SessionSet st) {
+    final ex = fit.session?.exercises[exIdx];
+    final plan = ex?.planned ?? const <int>[];
+    final i = st.planIdx;
+    if (ex == null || !st.counts || i == null || i >= plan.length) {
+      return SizedBox(key: ValueKey('plan-$exIdx-$j'), height: 44);
+    }
+    final kg = ex.plannedKg;
+    final planKg = kg != null && i < kg.length ? kg[i] : null;
+    final short = shortOfPlan(st.weakReps, st.weight, plan[i], planKg, assisted: fit.isAssisted(ex.id));
+    return SizedBox(
+      key: ValueKey('plan-$exIdx-$j'),
+      height: 44,
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (short) ...[
+              Semantics(
+                label: t.belowPlan,
+                child: Icon(PhosphorIconsBold.arrowDown, key: ValueKey('short-$exIdx-$j'), size: 11, color: gc.warn),
+              ),
+              const SizedBox(width: 2),
+            ],
+            Text(fit.plannedSetLabel(plan[i], planKg, id: ex.id),
+                maxLines: 1, style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.textSecondary)),
+          ]),
         ),
       ),
     );
@@ -1182,8 +1224,10 @@ class SessionScreen extends StatelessWidget {
   static const _rowPad = 14.0;
   static const _prevFlex = 6;
   static const _cellFlex = 5;
+  static const _planFlex = 6;
 
-  Widget _setsHeader(GymColors gc, String mode, bool repsOnly, bool sided, {bool list = false, String? exId}) {
+  Widget _setsHeader(GymColors gc, String mode, bool repsOnly, bool sided,
+      {bool list = false, String? exId, bool plan = false}) {
     final s = AppTheme.f(11, weight: FontWeight.w600, color: gc.textSecondary, letterSpacing: 0.4);
 
     Widget label(String t) => FittedBox(
@@ -1198,6 +1242,10 @@ class SessionScreen extends StatelessWidget {
       if (list) ...[
         SizedBox(width: gap),
         Expanded(flex: _prevFlex, child: label(t.previousCol)),
+        if (plan) ...[
+          SizedBox(width: gap),
+          Expanded(flex: _planFlex, child: label(t.planCol)),
+        ],
       ],
       for (final h in _headers(mode, repsOnly, sided, exId == null ? fit.units : fit.unitsFor(exId),
           exId == null ? fit.distanceUnit : fit.distanceUnitFor(exId))) ...[
@@ -1549,7 +1597,7 @@ class SessionScreen extends StatelessWidget {
       };
 
   Widget _setRow(GymColors gc, int exIdx, int j, SessionSet st, bool repsOnly, bool locked,
-      {bool list = false, LoggedSet? prev}) {
+      {bool list = false, LoggedSet? prev, bool plan = false}) {
     final mode = fit.modeOf(fit.session?.exercises[exIdx].id ?? '');
     return Builder(
       builder: (ctx) => GestureDetector(
@@ -1560,13 +1608,13 @@ class SessionScreen extends StatelessWidget {
                 HapticFeedback.mediumImpact();
                 _kindSheet(ctx, exIdx, j, st.kind);
               },
-        child: _setRowBody(gc, exIdx, j, st, repsOnly, locked, mode, list: list, prev: prev),
+        child: _setRowBody(gc, exIdx, j, st, repsOnly, locked, mode, list: list, prev: prev, plan: plan),
       ),
     );
   }
 
   Widget _setRowBody(GymColors gc, int exIdx, int j, SessionSet st, bool repsOnly, bool locked, String mode,
-      {bool list = false, LoggedSet? prev}) {
+      {bool list = false, LoggedSet? prev, bool plan = false}) {
     final effort = _showsEffort(mode);
     final gap = effort ? _tightGap : _gap;
     return Container(
@@ -1594,6 +1642,10 @@ class SessionScreen extends StatelessWidget {
         if (list) ...[
           SizedBox(width: gap),
           Expanded(flex: _prevFlex, child: _prevCell(gc, exIdx, j, prev, locked)),
+          if (plan) ...[
+            SizedBox(width: gap),
+            Expanded(flex: _planFlex, child: _planCell(gc, exIdx, j, st)),
+          ],
         ],
         for (final cell in _cells(gc, exIdx, j, st, mode, repsOnly, list: list)) ...[
           SizedBox(width: gap),
@@ -1736,12 +1788,22 @@ class SessionScreen extends StatelessWidget {
         ),
       );
 
-  Widget _plateRow(BuildContext context, GymColors gc, SessionExercise ex) {
+  /// The set the suggested plates are for: the first not done, else the last.
+  int _plateSetIdx(SessionExercise ex) {
+    final i = ex.sets.indexWhere((s) => !s.done);
+    return i < 0 ? ex.sets.length - 1 : i;
+  }
+
+  Widget _plateRow(BuildContext context, GymColors gc, SessionExercise ex, {bool list = false}) {
     final exercise = fit.exerciseById(ex.id);
     if (exercise == null || ex.sets.isEmpty) return const SizedBox.shrink();
-    final next = ex.sets.firstWhere((s) => !s.done, orElse: () => ex.sets.last);
+    final next = ex.sets[_plateSetIdx(ex)];
     final hint = fit.plateHint(exercise.equipment, next.weight, id: ex.id);
-    if (hint == null) return const SizedBox.shrink();
+    // No plate fits (at or below the bar, or too little over it): the bar.
+    if (hint == null && (!fit.barLoaded(exercise.equipment, id: ex.id) || next.weight <= 0)) {
+      return const SizedBox.shrink();
+    }
+    final closest = fit.plateClosest(exercise.equipment, next.weight, id: ex.id);
 
     return Semantics(
       button: true,
@@ -1751,19 +1813,27 @@ class SessionScreen extends StatelessWidget {
         onTap: () => showPlateSheet(context, fit.toDisplayWeight(next.weight),
             startBar: fit.barFor(ex.id, equipment: exercise.equipment)),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(_rowPad, 8, _rowPad, 0),
+          padding: EdgeInsets.fromLTRB(list ? 8 + _numCol + _gap : _rowPad, 2, list ? 8 : _rowPad, 8),
           child: Row(
             children: [
-              Icon(PhosphorIconsRegular.circlesThree, size: 13, color: gc.textTertiary),
-              const SizedBox(width: 7),
+              Icon(PhosphorIconsRegular.circlesThree, size: 16, color: gc.textSecondary),
+              const SizedBox(width: 8),
               Expanded(
-                child: Text(t.platesPerSide(hint),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTheme.f(11.5, weight: FontWeight.w500, color: gc.textTertiary)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(hint == null ? t.justTheBar : t.platesPerSide(hint),
+                      key: const ValueKey('plates'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.f(14.5, weight: FontWeight.w700, color: gc.text)),
+                  if (closest != null)
+                    Text(t.plateAchievable(ltr('${fmt(closest)} ${fit.units}')),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.brass)),
+                ]),
               ),
               const SizedBox(width: 6),
-              Icon(PhosphorIconsRegular.caretRight, size: 12, color: gc.textTertiary),
+              Icon(PhosphorIconsRegular.caretRight, size: 14, color: gc.textSecondary),
             ],
           ),
         ),
@@ -1900,7 +1970,7 @@ class SessionScreen extends StatelessWidget {
                   const SizedBox(height: 18),
                   SetNoteField(
                     initial: live?.note ?? '',
-                    last: fit.previousSet(fit.session?.exercises[exIdx].id ?? '', j)?.note,
+                    last: fit.previousSet(fit.session?.exercises[exIdx].id ?? '', j, exIdx: exIdx)?.note,
                     onChanged: (v) => fit.setSetNote(exIdx, j, v),
                   ),
                   const SizedBox(height: 18),

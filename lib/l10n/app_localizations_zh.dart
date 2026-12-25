@@ -8524,6 +8524,15 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get floorMinimumHint =>
       'Lightest load that puts a lift from the floor, such as a deadlift, at the right height';
+
+  @override
+  String get planCol => 'PLAN';
+
+  @override
+  String get belowPlan => 'Below plan';
+
+  @override
+  String get planNotDone => 'Not done';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).

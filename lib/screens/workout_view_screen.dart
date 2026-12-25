@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../gymmin.dart';
 import '../l10n/l10n.dart';
+import '../models/plan_compare.dart';
 import '../models/workout.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
@@ -148,12 +149,72 @@ class _ExerciseCard extends StatelessWidget {
               style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
         ],
         const SizedBox(height: 8),
-        for (final x in e.sets) _setRow(gc, x, x.counts ? ++n : null),
+        if (e.planned?.isNotEmpty ?? false) ...[
+          Row(children: [
+            const Spacer(),
+            SizedBox(
+              width: _planWidth,
+              child: Text(t.planCol,
+                  textAlign: TextAlign.end,
+                  style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1)),
+            ),
+          ]),
+          for (final r in planRows(e)) _setRow(gc, r.set, r.set == null || r.set!.counts ? ++n : null, planIdx: r.planIdx),
+        ] else
+          for (final x in e.sets) _setRow(gc, x, x.counts ? ++n : null),
       ]),
     );
   }
 
-  Widget _setRow(GymColors gc, LoggedSet x, int? number) {
+  static const _planWidth = 92.0;
+
+  /// The plan of the planned set [i], with a small mark when [x] fell short
+  /// of it or was not done.
+  Widget _planCell(GymColors gc, LoggedSet? x, int i) {
+    final e = exercise;
+    final plan = e.planned!;
+    final kg = e.plannedKg;
+    final planKg = kg != null && i < kg.length ? kg[i] : null;
+    final short = x == null || shortOfPlan(x.reps, x.weight, plan[i], planKg, assisted: fit.isAssisted(e.id));
+    return SizedBox(
+      key: ValueKey('plan-${e.id}-$i'),
+      width: _planWidth,
+      child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+        if (short) ...[
+          Semantics(
+            label: t.belowPlan,
+            child: Icon(PhosphorIconsBold.arrowDown, key: ValueKey('short-${e.id}-$i'), size: 11, color: gc.warn),
+          ),
+          const SizedBox(width: 2),
+        ],
+        Flexible(
+          child: Text(fit.plannedSetLabel(plan[i], planKg, id: e.id).replaceAll('×', ' × '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.textSecondary)),
+        ),
+      ]),
+    );
+  }
+
+  Widget _setRow(GymColors gc, LoggedSet? x, int? number, {int? planIdx}) {
+    final i = planIdx;
+    final hasPlan = i != null && i < (exercise.planned?.length ?? 0);
+    if (x == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(children: [
+          SizedBox(width: 30, child: Text('${number ?? ''}', style: AppTheme.f(13, weight: FontWeight.w800, color: gc.textTertiary))),
+          Expanded(
+            child: Text(t.planNotDone,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.f(14.5, weight: FontWeight.w600, color: gc.textTertiary)),
+          ),
+          if (hasPlan) _planCell(gc, null, i),
+        ]),
+      );
+    }
     final tag = setKindTag(x.kind);
     final record = records.contains(x);
     final lead = number == null || tag.isNotEmpty ? (tag.isEmpty ? '·' : tag) : '$number';
@@ -180,6 +241,11 @@ class _ExerciseCard extends StatelessWidget {
             const SizedBox(width: 8),
             RecordBadge(label: sentenceCase(t.personalRecord), size: 16),
           ],
+          if (hasPlan) ...[
+            const SizedBox(width: 8),
+            _planCell(gc, x, i),
+          ] else if (exercise.planned?.isNotEmpty ?? false)
+            const SizedBox(width: 8 + _planWidth),
         ]),
         if (x.note.isNotEmpty)
           Padding(

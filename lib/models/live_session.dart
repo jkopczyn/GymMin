@@ -80,7 +80,7 @@ class SessionExercise {
   List<int>? planned;
 
   /// Weight in kg of each working set as planned; null without weight.
-  List<double>? plannedKg;
+  List<double?>? plannedKg;
 
   String get routineSlot => slot ?? swappedFrom ?? id;
 
@@ -108,7 +108,7 @@ class SessionExercise {
         swappedFrom: j['sw'] as String?,
         slot: j['sl'] as String?,
         planned: (j['pl'] as List?)?.map((e) => (e as num).toInt()).toList(),
-        plannedKg: (j['pk'] as List?)?.map((e) => (e as num).toDouble()).toList(),
+        plannedKg: (j['pk'] as List?)?.map((e) => (e as num?)?.toDouble()).toList(),
       );
 }
 

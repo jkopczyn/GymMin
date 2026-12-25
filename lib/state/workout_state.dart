@@ -385,7 +385,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   /// first working set's reps, and the most common weight of the working sets
   /// it counts (ties: the heavier, or for assisted exercises the lighter).
   /// Otherwise all are null.
-  ({bool? met, bool? did, List<int>? plan, List<double>? kg, List<double>? doneKg}) _planCheck(LoggedExercise e,
+  ({bool? met, bool? did, List<int>? plan, List<double?>? kg, List<double>? doneKg}) _planCheck(LoggedExercise e,
       [int nth = 0]) {
     if (e.planned != null) {
       return (
@@ -432,9 +432,10 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
 
   /// The weight [kg] planned the working sets at: the heaviest planned
   /// weight, or for assisted exercises the lightest; null without one.
-  double? _plannedLoad(String id, List<double>? kg) {
-    if (kg == null || kg.isEmpty) return null;
-    return isAssisted(id) ? kg.reduce(math.min) : kg.reduce(math.max);
+  double? _plannedLoad(String id, List<double?>? kg) {
+    final known = [...?kg?.nonNulls];
+    if (known.isEmpty) return null;
+    return isAssisted(id) ? known.reduce(math.min) : known.reduce(math.max);
   }
 
   bool _drivesSets(String id) => hasProgress(id) && progressRule(id).kind == ProgressKind.volume;
@@ -618,6 +619,21 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
             move: NextMove.up,
           );
         }
+        // A miss against planned weights holds each planned set at its own
+        // reps and weight, or deloads each from its own weight.
+        final planKg = met == false ? _plannedLoad(id, check.kg) : null;
+        if (planKg != null) {
+          final down = needsDeload(id);
+          final kg = check.kg!;
+          double own(int i) => (i < kg.length ? kg[i] : null) ?? planKg;
+          double at(double w) => down ? deloadWeight(id, w) : w;
+          return (
+            sets: [for (final (i, r) in check.plan!.indexed) SessionSet(r, at(own(i)), false)],
+            weightKg: at(planKg),
+            reps: aim,
+            move: down ? NextMove.deload : NextMove.hold,
+          );
+        }
         if (needsDeload(id)) return deload(aim);
         return (sets: shaped((_) => aim, (w) => w), weightKg: load, reps: aim, move: NextMove.hold);
       case ProgressKind.manual:
@@ -764,19 +780,21 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       e.plannedKg = null;
       return;
     }
+    // With no history a set's opening weight is a guess unless the routine
+    // plan gave it.
+    final fresh = lastLoggedFor(e.id) == null;
+    final given = [for (final p in routinePlan ?? const <PlannedSet>[]) if (p.kind != SetKind.warmup) p.weightKg];
     final plan = <int>[];
-    final kg = <double>[];
+    final kg = <double?>[];
     for (final st in e.sets) {
       if (!st.counts) continue;
-      st.planIdx = plan.length;
+      final i = plan.length;
+      st.planIdx = i;
       plan.add(st.weakReps);
-      kg.add(st.weight);
+      kg.add(!fresh || (i < given.length && given[i] != null && !_drivesReps(e.id)) ? st.weight : null);
     }
     e.planned = plan;
-    // With no history and no planned weight the opening weight is a guess too.
-    final weightGuessed = lastLoggedFor(e.id) == null &&
-        !(routinePlan?.any((p) => p.kind != SetKind.warmup && p.weightKg != null) ?? false);
-    e.plannedKg = isRepsOnly(e.id) || weightGuessed ? null : kg;
+    e.plannedKg = isRepsOnly(e.id) || kg.every((w) => w == null) ? null : kg;
   }
 
   void _enterSession(WorkoutSession s) {
@@ -1073,7 +1091,23 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     startHold(exIdx, setIdx);
   }
 
-  LoggedSet? previousSet(String exId, int setIdx) {
+  /// For each set of [e], the set of its last session it compares with.
+  List<LoggedSet?> lastSetsAligned(SessionExercise e) {
+    final last = lastLoggedFor(e.id, nthInSession(e));
+    return alignLastSets(e.sets, last?.sets ?? const [],
+        nowPlanned: e.planned?.isNotEmpty ?? false, lastPlanned: last?.planned?.isNotEmpty ?? false);
+  }
+
+  /// The set of the last session that row [setIdx] compares with: the
+  /// aligned one for session exercise [exIdx] (else the first session
+  /// exercise with [exId]), or by row index with no live session.
+  LoggedSet? previousSet(String exId, int setIdx, {int? exIdx}) {
+    final s = session;
+    final i = s == null || s.complete ? -1 : exIdx ?? s.exercises.indexWhere((e) => e.id == exId);
+    if (s != null && i >= 0 && i < s.exercises.length && s.exercises[i].id == exId) {
+      final aligned = lastSetsAligned(s.exercises[i]);
+      return setIdx >= 0 && setIdx < aligned.length ? aligned[setIdx] : null;
+    }
     final last = lastSetsFor(exId);
     return setIdx >= 0 && setIdx < last.length ? last[setIdx] : null;
   }
@@ -1081,8 +1115,11 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   void copyPreviousSet(int exIdx, int setIdx) {
     final s = session;
     if (s == null || exIdx < 0 || exIdx >= s.exercises.length) return;
-    final sets = s.exercises[exIdx].sets;
-    final prev = previousSet(s.exercises[exIdx].id, setIdx);
+    final e = s.exercises[exIdx];
+    final sets = e.sets;
+    // The set the comparison shows for this row.
+    final aligned = lastSetsAligned(e);
+    final prev = setIdx >= 0 && setIdx < aligned.length ? aligned[setIdx] : null;
     if (prev == null || setIdx >= sets.length) return;
     final st = sets[setIdx];
     if (st.repsR != null) {
@@ -2841,12 +2878,14 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   }
 
   /// [sets] of a saved [e] with each planned set that was not saved put back
-  /// unticked in plan order, at the planned reps and the working weight.
+  /// unticked in plan order, at the planned reps and the planned weight, or
+  /// without one the working weight.
   List<SessionSet> _withUnticked(LoggedExercise e, List<SessionSet> sets) {
     final plan = e.planned ?? const <int>[];
     final have = {for (final st in sets) if (st.counts) ?st.planIdx};
     final work = [for (final st in sets) if (st.counts) st.weight];
     final weight = work.isEmpty ? 0.0 : isAssisted(e.id) ? work.reduce(math.min) : work.reduce(math.max);
+    final kg = e.plannedKg;
     for (var i = 0; i < plan.length; i++) {
       if (have.contains(i)) continue;
       var at = sets.lastIndexWhere((st) => st.counts && st.planIdx != null && st.planIdx! < i) + 1;
@@ -2854,7 +2893,8 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         final next = sets.indexWhere((st) => st.counts);
         at = next < 0 ? sets.length : next;
       }
-      sets.insert(at, SessionSet(plan[i], weight, false, planIdx: i, repsR: isSidedReps(e.id) ? plan[i] : null));
+      final w = (kg != null && i < kg.length ? kg[i] : null) ?? weight;
+      sets.insert(at, SessionSet(plan[i], w, false, planIdx: i, repsR: isSidedReps(e.id) ? plan[i] : null));
     }
     return sets;
   }

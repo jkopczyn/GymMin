@@ -373,6 +373,20 @@ mixin ToolsState on FitCore {
         .join(' · ');
   }
 
+  /// Whether [plateHint] applies: a barbell, or an exercise with its own bar.
+  bool barLoaded(String equipment, {String id = ''}) => equipment == 'Barbell' || hasOwnBar(id);
+
+  /// The total in display units the plates and bar can load nearest below
+  /// [weightKg] (the bar alone below the bar), when it differs from the
+  /// target; otherwise null.
+  double? plateClosest(String equipment, double weightKg, {String id = ''}) {
+    if (!barLoaded(equipment, id: id) || weightKg <= 0) return null;
+    final bar = barFor(id, equipment: equipment);
+    final target = _roundWeight(toDisplayWeight(weightKg));
+    final loadable = target <= bar ? bar : loadableTotal(target, bar);
+    return (loadable - target).abs() > 0.01 ? loadable : null;
+  }
+
   List<({String pct, int reps, double weight})> get warmupSets {
     const spec = [(40, 10), (60, 5), (80, 3), (90, 1)];
     final step = isLb ? 5.0 : 2.5;

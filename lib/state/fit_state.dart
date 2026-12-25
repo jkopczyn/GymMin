@@ -19,6 +19,7 @@ import '../models/live_session.dart';
 import '../models/circuit.dart';
 import '../models/measure.dart';
 import '../models/note.dart';
+import '../models/plan_compare.dart';
 import '../models/nutrition.dart';
 import '../models/place.dart';
 import '../models/profile.dart';

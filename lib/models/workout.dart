@@ -113,8 +113,9 @@ class LoggedExercise {
   final List<int>? planned;
 
   /// Weight in kg each planned set opened with; null for exercises without
-  /// weight and for plans saved before planned weights were kept.
-  final List<double>? plannedKg;
+  /// weight and for plans saved before planned weights were kept. An entry is
+  /// null for a set whose opening weight was a guess.
+  final List<double?>? plannedKg;
 
   List<LoggedSet> get workingSets => sets.where((s) => s.counts).toList();
 
@@ -134,7 +135,7 @@ class LoggedExercise {
     if (plan == null || plan.isEmpty) return null;
     final kg = reps ? plannedKg : null;
     bool heavyEnough(LoggedSet s, int i) =>
-        kg == null || i >= kg.length || meetsPlannedWeight(s.weight, kg[i], assisted: assisted);
+        kg == null || i >= kg.length || kg[i] == null || meetsPlannedWeight(s.weight, kg[i]!, assisted: assisted);
     for (var i = 0; i < plan.length; i++) {
       if (!sets.any((s) => s.counts && s.planIdx == i && (!reps || (s.reps >= plan[i] && heavyEnough(s, i))))) {
         return false;
@@ -182,7 +183,7 @@ class LoggedExercise {
         incline: (j['g'] as num?)?.toDouble(),
         kcal: (j['kc'] as num?)?.toInt(),
         planned: (j['pl'] as List?)?.map((e) => (e as num).toInt()).toList(),
-        plannedKg: (j['pk'] as List?)?.map((e) => (e as num).toDouble()).toList(),
+        plannedKg: (j['pk'] as List?)?.map((e) => (e as num?)?.toDouble()).toList(),
       );
 }
 

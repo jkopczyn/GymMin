@@ -15559,6 +15559,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Lightest load that puts a lift from the floor, such as a deadlift, at the right height'**
   String get floorMinimumHint;
+
+  /// No description provided for @planCol.
+  ///
+  /// In en, this message translates to:
+  /// **'PLAN'**
+  String get planCol;
+
+  /// No description provided for @belowPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Below plan'**
+  String get belowPlan;
+
+  /// No description provided for @planNotDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not done'**
+  String get planNotDone;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

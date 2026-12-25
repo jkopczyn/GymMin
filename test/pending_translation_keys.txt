@@ -144,3 +144,6 @@ exerciseMinimumFloor
 exerciseMinimumFloorUnset
 floorMinimum
 floorMinimumHint
+planCol
+belowPlan
+planNotDone
