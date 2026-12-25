@@ -448,6 +448,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       if (mode == 'cardio') _keepCountingRow(gc, ex.id),
       _restRow(gc, ex.id),
       if (ex.equipment == 'Barbell' || ex.equipment == 'Machine') _barRow(gc, ex),
+      if ((ex.equipment == 'Barbell' || ex.equipment == 'Machine') && mode.isEmpty && !repsOnly) _minRow(gc, ex),
       if ((ex.equipment == 'Machine' || ex.equipment == 'Cable') && mode.isEmpty && !repsOnly)
         _stackRow(context, gc, ex.id),
       _switchRow(
@@ -1350,6 +1351,61 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             onEdit: () async {
               final v = await askNumber(context, title: t.barWeightExercise, initial: fmt(bar), decimal: true);
               if (v != null) fit.setExerciseBar(ex.id, v);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _minRow(GymColors gc, Exercise ex) {
+    final floor = fit.usesFloorMin(ex.id);
+    final own = fit.hasOwnMin(ex.id);
+    final kg = fit.minimumKgFor(ex.id);
+    final min = kg == null ? null : double.parse(fit.weightValue(kg));
+    final base = min ?? fit.barFor(ex.id, equipment: ex.equipment);
+    final step = fit.weightStep;
+    final String hint;
+    if (own) {
+      hint = t.barWeightCustom;
+    } else if (floor) {
+      hint = kg == null ? t.exerciseMinimumFloorUnset : t.exerciseMinimumFloor;
+    } else {
+      hint = t.exerciseMinimumUseFloor;
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          _rowIcon(gc, PhosphorIconsRegular.arrowLineDown, own || floor),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(titleCase(t.exerciseMinimum), style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
+                const SizedBox(height: 3),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => own || floor ? fit.setExerciseMin(ex.id, null) : fit.useFloorMin(ex.id),
+                  child: Text(hint, style: AppTheme.f(11.5, weight: FontWeight.w500, color: gc.accent)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          StepperControl(
+            value: min == null ? t.none : ltr('${fmt(min)} ${fit.units}'),
+            minWidth: 56,
+            btnSize: 30,
+            gap: 3,
+            fontSize: 14,
+            btnRadius: 10,
+            onDec: () => fit.setExerciseMin(ex.id, min == null ? null : base - step),
+            onInc: () => fit.setExerciseMin(ex.id, base + step),
+            onEdit: () async {
+              final v = await askNumber(context,
+                  title: t.exerciseMinimum, initial: min == null ? '' : fmt(min), decimal: true);
+              if (v != null) fit.setExerciseMin(ex.id, v);
             },
           ),
         ],

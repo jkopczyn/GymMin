@@ -138,6 +138,12 @@ basedOnGymMane
 rotationNextOn
 rotationNextToday
 viewWorkout
+exerciseMinimum
+exerciseMinimumUseFloor
+exerciseMinimumFloor
+exerciseMinimumFloorUnset
+floorMinimum
+floorMinimumHint
 planCol
 belowPlan
 planNotDone

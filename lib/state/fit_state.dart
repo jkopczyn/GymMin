@@ -279,6 +279,13 @@ class FitState extends FitCore
       ..clear()
       ..addAll(((data['barKg'] as Map?) ?? const {})
           .map((k, v) => MapEntry(k as String, (v as num).toDouble())));
+    exerciseMin
+      ..clear()
+      ..addAll(((data['minKg'] as Map?) ?? const {})
+          .map((k, v) => MapEntry(k as String, (v as num).toDouble())));
+    floorMinFor
+      ..clear()
+      ..addAll(((data['minFloor'] as List?) ?? const []).cast<String>());
     weightStacks
       ..clear()
       ..addAll(((data['stacks'] as Map?) ?? const {}).map((k, v) => MapEntry(
@@ -643,6 +650,8 @@ class FitState extends FitCore
         'levelShown': Map.of(levelShown),
         'goals': exerciseGoals.map((k, g) => MapEntry(k, {'t': g.target, if (g.due != null) 'd': g.due!.millisecondsSinceEpoch})),
         'barKg': exerciseBar,
+        if (exerciseMin.isNotEmpty) 'minKg': exerciseMin,
+        if (floorMinFor.isNotEmpty) 'minFloor': floorMinFor.toList(),
         if (weightStacks.isNotEmpty) 'stacks': weightStacks,
         if (plateBar != null) 'plateBar': plateBar,
         'marks': videoMarks.map((k, v) => MapEntry(k, v.map((i, ms) => MapEntry('$i', ms)))),
@@ -823,6 +832,8 @@ class FitState extends FitCore
     exerciseGoals.clear();
     videoMarks.clear();
     exerciseBar.clear();
+    exerciseMin.clear();
+    floorMinFor.clear();
     weightStacks.clear();
     plateBar = null;
     modeOverride.clear();

@@ -110,6 +110,12 @@ abstract class FitCore extends ChangeNotifier {
   final Map<String, Map<int, int>> videoMarks = {};
 
   final Map<String, double> exerciseBar = {};
+
+  /// Typed minimum weights per exercise, in kg.
+  final Map<String, double> exerciseMin = {};
+
+  /// Exercises whose minimum follows the current place's floor minimum.
+  final Set<String> floorMinFor = {};
   final Map<String, List<double>> weightStacks = {};
 
   List<double>? stackFor(String id) {
@@ -178,6 +184,8 @@ abstract class FitCore extends ChangeNotifier {
   Map<double, int>? get plateStockKg => null;
 
   double? get placeBarKg => null;
+
+  double? get placeFloorMinKg => null;
 
   String units = 'kg';
   String lengthUnits = '';

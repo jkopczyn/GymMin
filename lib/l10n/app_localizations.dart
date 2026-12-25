@@ -15524,6 +15524,42 @@ abstract class AppLocalizations {
   /// **'View workout'**
   String get viewWorkout;
 
+  /// No description provided for @exerciseMinimum.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum weight'**
+  String get exerciseMinimum;
+
+  /// No description provided for @exerciseMinimumUseFloor.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to use the floor minimum'**
+  String get exerciseMinimumUseFloor;
+
+  /// No description provided for @exerciseMinimumFloor.
+  ///
+  /// In en, this message translates to:
+  /// **'Floor minimum · tap to reset'**
+  String get exerciseMinimumFloor;
+
+  /// No description provided for @exerciseMinimumFloorUnset.
+  ///
+  /// In en, this message translates to:
+  /// **'Floor minimum, not set here · tap to reset'**
+  String get exerciseMinimumFloorUnset;
+
+  /// No description provided for @floorMinimum.
+  ///
+  /// In en, this message translates to:
+  /// **'FLOOR MINIMUM'**
+  String get floorMinimum;
+
+  /// No description provided for @floorMinimumHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Lightest load that puts a lift from the floor, such as a deadlift, at the right height'**
+  String get floorMinimumHint;
+
   /// No description provided for @planCol.
   ///
   /// In en, this message translates to:

@@ -334,6 +334,33 @@ mixin ToolsState on FitCore {
     notifyListeners();
   }
 
+  bool hasOwnMin(String id) => exerciseMin.containsKey(id);
+
+  bool usesFloorMin(String id) => floorMinFor.contains(id);
+
+  /// The minimum weight for [id] in kg: the typed value, the current place's
+  /// floor minimum when [id] follows it, else null.
+  double? minimumKgFor(String id) => floorMinFor.contains(id) ? placeFloorMinKg : exerciseMin[id];
+
+  /// Sets a typed minimum in display units; null or zero clears it.
+  void setExerciseMin(String id, double? displayKg) {
+    floorMinFor.remove(id);
+    if (displayKg == null || displayKg <= 0) {
+      exerciseMin.remove(id);
+    } else {
+      exerciseMin[id] = fromDisplayWeight(displayKg.clamp(0, isLb ? 1100 : 500).toDouble());
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void useFloorMin(String id) {
+    exerciseMin.remove(id);
+    floorMinFor.add(id);
+    _persist();
+    notifyListeners();
+  }
+
   String? plateHint(String equipment, double weightKg, {String id = ''}) {
     if (equipment != 'Barbell' && !hasOwnBar(id)) return null;
     final bar = barFor(id, equipment: equipment);
