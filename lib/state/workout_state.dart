@@ -376,13 +376,25 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     ];
   }
 
-  /// Whether [e] met (with its reps) and did every planned set, and that plan.
+  /// Whether [e] met (with its reps and weight) and did every planned set,
+  /// that plan's reps and weights, and the weights of the sets done for it.
   /// A routine session saved before plans were kept gets a plan inferred from
-  /// the routine as it is now: its set count, and its planned reps or else the
-  /// first working set's reps. Otherwise all are null.
-  ({bool? met, bool? did, List<int>? plan}) _planCheck(LoggedExercise e, [int nth = 0]) {
-    if (e.planned != null) return (met: e.metPlan, did: e.didPlan, plan: e.planned);
-    const none = (met: null, did: null, plan: null);
+  /// the routine as it is now: its set count, its planned reps or else the
+  /// first working set's reps, and the most common weight of the working sets
+  /// it counts (ties: the heavier, or for assisted exercises the lighter).
+  /// Otherwise all are null.
+  ({bool? met, bool? did, List<int>? plan, List<double>? kg, List<double>? doneKg}) _planCheck(LoggedExercise e,
+      [int nth = 0]) {
+    if (e.planned != null) {
+      return (
+        met: e.meetsPlan(assisted: isAssisted(e.id)),
+        did: e.didPlan,
+        plan: e.planned,
+        kg: e.plannedKg,
+        doneKg: [for (final s in e.sets) if (s.counts && s.planIdx != null) s.weight],
+      );
+    }
+    const none = (met: null, did: null, plan: null, kg: null, doneKg: null);
     final r = routineById(routineOfLogged(e) ?? '');
     final slots = r?.slotsOf(e.id) ?? const <String>[];
     final work = e.workingSets;
@@ -394,11 +406,33 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     final plan = [for (var i = 0; i < count; i++) (i < given.length ? given[i] : null) ?? work.first.reps];
     if (plan.any((r) => r <= 0)) return none;
     final did = work.length >= count;
+    final assisted = isAssisted(e.id);
+    final counted = [for (final s in work.take(count)) s.weight];
+    List<double>? kg;
+    if (!isRepsOnly(e.id)) {
+      final tally = <int, int>{};
+      for (final w in counted) {
+        tally.update((w * 1000).round(), (n) => n + 1, ifAbsent: () => 1);
+      }
+      final top = tally.values.reduce(math.max);
+      final keys = [for (final k in tally.keys) if (tally[k] == top) k];
+      final pick = assisted ? keys.reduce(math.min) : keys.reduce(math.max);
+      final w = counted.firstWhere((w) => (w * 1000).round() == pick);
+      kg = [for (var i = 0; i < count; i++) w];
+    }
     var met = did;
     for (var i = 0; i < work.length && met; i++) {
       if (work[i].reps < plan[math.min(i, count - 1)]) met = false;
+      if (kg != null && i < count && !meetsPlannedWeight(work[i].weight, kg[i], assisted: assisted)) met = false;
     }
-    return (met: met, did: did, plan: plan);
+    return (met: met, did: did, plan: plan, kg: kg, doneKg: counted);
+  }
+
+  /// The weight [kg] planned the working sets at: the heaviest planned
+  /// weight, or for assisted exercises the lightest; null without one.
+  double? _plannedLoad(String id, List<double>? kg) {
+    if (kg == null || kg.isEmpty) return null;
+    return isAssisted(id) ? kg.reduce(math.min) : kg.reduce(math.max);
   }
 
   bool _drivesSets(String id) => hasProgress(id) && progressRule(id).kind == ProgressKind.volume;
@@ -415,14 +449,17 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     final h = progressHistory(id);
     if (h.isEmpty) return 0;
     final rule = progressRule(id);
-    final load = headlineWeight(h.first.ex);
-    bool same(LoggedExercise e) => (headlineWeight(e) - load).abs() <= 0.01;
+    // Judged against the plan, a session's weight is its planned weight.
+    double weightOf(LoggedExercise e) =>
+        (rule.usesRange ? null : _plannedLoad(id, _planCheck(e).kg)) ?? headlineWeight(e);
+    final load = weightOf(h.first.ex);
+    bool same(LoggedExercise e) => (weightOf(e) - load).abs() <= 0.01;
     int total(List<LoggedSet> l) => l.fold(0, (sum, x) => sum + x.reps);
     var n = 0;
     for (var i = 0; i < h.length; i++) {
       final sets = h[i].ex.workingSets;
       if (sets.isEmpty || !same(h[i].ex)) break;
-      final (met: met, did: did, plan: _) = _planCheck(h[i].ex);
+      final (met: met, did: did, plan: _, kg: _, doneKg: _) = _planCheck(h[i].ex);
       if (rule.usesRange) {
         if (did != false && sets.every((s) => s.reps >= rule.high)) break;
         final older = i + 1 < h.length ? h[i + 1].ex : null;
@@ -580,11 +617,22 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
           // planned reps, whatever was logged.
           final plan = check.plan!;
           final done = [for (final l in last) if (l.planIdx != null) l.weight];
-          final at = done.isEmpty
-              ? load
-              : assisted
-                  ? done.reduce(math.min)
-                  : done.reduce(math.max);
+          final planKg = _plannedLoad(id, check.kg);
+          final doneKg = check.doneKg ?? const <double>[];
+          // Every planned set done at one weight beyond the plan: that weight
+          // was shown, so progress from it. Otherwise from the planned weight.
+          final raised = met &&
+              planKg != null &&
+              doneKg.isNotEmpty &&
+              doneKg.every((w) => (w - doneKg.first).abs() <= planWeightTol) &&
+              !meetsPlannedWeight(planKg, doneKg.first, assisted: assisted);
+          final at = planKg != null
+              ? (raised ? doneKg.first : planKg)
+              : done.isEmpty
+                  ? load
+                  : assisted
+                      ? done.reduce(math.min)
+                      : done.reduce(math.max);
           List<SessionSet> even(double w) => [for (final r in plan) SessionSet(r, w, false)];
           if (!met && needsDeload(id)) {
             final down = deloadWeight(id, at);
@@ -703,15 +751,19 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     if (guessed && lastLoggedFor(e.id) == null) {
       // An empty plan keeps the old rule without inferring one from the routine.
       e.planned = const [];
+      e.plannedKg = null;
       return;
     }
     final plan = <int>[];
+    final kg = <double>[];
     for (final st in e.sets) {
       if (!st.counts) continue;
       st.planIdx = plan.length;
       plan.add(st.weakReps);
+      kg.add(st.weight);
     }
     e.planned = plan;
+    e.plannedKg = isRepsOnly(e.id) ? null : kg;
   }
 
   void _enterSession(WorkoutSession s) {
@@ -2179,7 +2231,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       for (final e in s.exercises) {
         final doneSets = e.sets.where((st) => st.done).map((st) => st.logged).toList();
         if (doneSets.isNotEmpty) {
-          logged.add(LoggedExercise(e.id, e.name, e.primary, doneSets, incline: lastIncline(e.id), planned: e.planned));
+          logged.add(LoggedExercise(e.id, e.name, e.primary, doneSets, incline: lastIncline(e.id), planned: e.planned, plannedKg: e.plannedKg));
         }
       }
       final entry = LoggedSession(s.loggedAt ?? DateTime.now(), s.summaryDuration ?? 0, logged, routineId: s.routineId, name: s.name, deload: s.deload);
@@ -2704,7 +2756,8 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
                       .map((x) => SessionSet(x.sided ? x.left! : x.reps, x.weight, true,
                           kind: x.kind, rpe: x.rpe, sec: x.sec, km: x.km, note: x.note, repsR: x.right, planIdx: x.planIdx))
                       .toList()),
-              planned: e.planned))
+              planned: e.planned,
+              plannedKg: e.plannedKg))
           .toList();
     _restTimer?.cancel();
     _elapsedBefore = ls.durationSec;
