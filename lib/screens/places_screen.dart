@@ -420,6 +420,7 @@ class PlacesScreen extends StatelessWidget {
         builder: (sheet, setSheet) {
           final current = fit.places.firstWhere((p) => p.id == place.id, orElse: () => place);
           final bar = current.bar == null ? fit.defaultBar : fit.toDisplayWeight(current.bar!);
+          final floorMin = current.floorMin == null ? null : double.parse(fit.weightValue(current.floorMin!));
           return Container(
             padding: sheetPad(sheet),
             decoration: sheetDecoration(gc),
@@ -452,6 +453,30 @@ class PlacesScreen extends StatelessWidget {
                           fit.setPlaceBar(place.id, fit.fromDisplayWeight(bar + fit.plateStep))),
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  ToolRow(
+                    label: t.floorMinimum,
+                    control: StepperControl(
+                      value: floorMin == null ? t.none : ltr('${fmt(floorMin)} ${fit.units}'),
+                      minWidth: 66,
+                      btnSize: 28,
+                      gap: 8,
+                      fontSize: 14,
+                      onDec: () => setSheet(() => fit.setPlaceFloorMin(place.id,
+                          floorMin == null || floorMin - fit.plateStep < bar ? null : fit.fromDisplayWeight(floorMin - fit.plateStep))),
+                      onInc: () => setSheet(() => fit.setPlaceFloorMin(
+                          place.id, fit.fromDisplayWeight(floorMin == null ? bar + 2 * fit.plateStep : floorMin + fit.plateStep))),
+                      onEdit: () async {
+                        final v = await askNumber(sheet,
+                            title: t.floorMinimum, initial: floorMin == null ? '' : fmt(floorMin), decimal: true);
+                        if (v != null) setSheet(() => fit.setPlaceFloorMin(place.id, v <= 0 ? null : fit.fromDisplayWeight(v)));
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(t.floorMinimumHint,
+                      textAlign: TextAlign.center,
+                      style: AppTheme.s(11.5, color: gc.textSecondary)),
                   const SizedBox(height: 18),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,

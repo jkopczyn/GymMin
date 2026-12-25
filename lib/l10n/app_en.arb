@@ -3078,5 +3078,11 @@
   "nutritionCopyAll": "The whole day",
   "nutritionCopyAllHint": "Also your workout, weight and health data",
   "basedOnGymMane": "Based on GymMane by InlitX",
-  "viewWorkout": "View workout"
+  "viewWorkout": "View workout",
+  "exerciseMinimum": "Minimum weight",
+  "exerciseMinimumUseFloor": "Tap to use the floor minimum",
+  "exerciseMinimumFloor": "Floor minimum · tap to reset",
+  "exerciseMinimumFloorUnset": "Floor minimum, not set here · tap to reset",
+  "floorMinimum": "FLOOR MINIMUM",
+  "floorMinimumHint": "Lightest load that puts a lift from the floor, such as a deadlift, at the right height"
 }
